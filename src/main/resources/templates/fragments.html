@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+
+<!-- 公共 Head 片段 -->
+<head th:fragment="head(pageTitle)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${pageTitle} + ' · 子瑞GYM'">子瑞GYM</title>
+    <link rel="stylesheet" th:href="@{/css/opengym.css}">
+    <!-- 若用户在设置中选择了自定义 #rrggbb 强调色，动态注入 CSS 变量 -->
+    <style th:if="${isCustomAccent}" th:inline="text">
+        :root, :root[data-theme="light"], :root[data-theme="dark"] {
+            --acc: [[${user.accent}]];
+            --acc-2: [[${user.accent}]];
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- 顶部毛玻璃导航栏片段 -->
+<header th:fragment="topbar(currentUrl)" class="top-header">
+    <div class="top-header-inner">
+        <a th:href="@{/home}" class="brand-logo">
+            <span class="brand-dot"></span>
+            <span>子瑞GYM</span>
+        </a>
+
+        <div class="header-actions">
+            <!-- AI 智能计划醒目入口 -->
+            <a th:href="@{/ai-plan}" class="btn btn-primary btn-sm" title="5步引导生成个性化AI训练计划">
+                ✨ AI 智能计划
+            </a>
+
+            <!-- 快捷切换浅色 / 深色模式 -->
+            <form th:action="@{/settings/quick-theme}" method="post" style="display:inline;">
+                <input type="hidden" name="theme" th:value="${user.theme == 'dark' ? 'light' : 'dark'}">
+                <input type="hidden" name="redirectUrl" th:value="${currentUrl}">
+                <button type="submit" class="btn btn-ghost btn-sm" title="一键切换浅色/深色外观">
+                    <span th:text="${user.theme == 'dark' ? '☀️ 切换浅色' : '🌙 切换深色'}">☀️ 切换浅色</span>
+                </button>
+            </form>
+
+            <!-- 调色盘快捷入口 -->
+            <a th:href="@{/settings}" class="btn btn-soft btn-sm" title="调整主题色与算法公式">
+                🎨 外观与设置
+            </a>
+
+            <!-- 当前登录用户与切换入口 -->
+            <a th:href="@{/login}" class="btn btn-ghost btn-sm" title="切换或注册账号">
+                👤 <span th:text="${user.displayName}">Alex</span>
+            </a>
+        </div>
+    </div>
+</header>
+
+<!-- 全局提示横幅片段 -->
+<div th:fragment="toast" th:if="${toastMsg != null}" class="toast-banner">
+    <span th:text="${toastMsg}">操作成功</span>
+    <button type="button" onclick="this.parentElement.style.display='none'"
+            style="background:transparent;border:none;color:inherit;font-size:16px;cursor:pointer;">✕</button>
+</div>
+
+<!-- 底部 6 大核心模块固定导航栏片段 -->
+<nav th:fragment="tabbar" class="bottom-tabbar">
+    <div class="bottom-tabbar-inner">
+        <a th:href="@{/home}" class="tab-item" th:classappend="${activeNav == 'home' ? 'active' : ''}">
+            <span class="tab-icon">🏠</span>
+            <span>今日看板</span>
+        </a>
+        <a th:href="@{/workout}" class="tab-item" th:classappend="${activeNav == 'workout' ? 'active' : ''}">
+            <span class="tab-icon">🏋️</span>
+            <span>开始训练</span>
+        </a>
+        <a th:href="@{/exercises}" class="tab-item" th:classappend="${activeNav == 'exercises' ? 'active' : ''}">
+            <span class="tab-icon">📚</span>
+            <span>动作图库</span>
+        </a>
+        <a th:href="@{/routines}" class="tab-item" th:classappend="${activeNav == 'routines' ? 'active' : ''}">
+            <span class="tab-icon">📅</span>
+            <span>训练计划</span>
+        </a>
+        <a th:href="@{/stats}" class="tab-item" th:classappend="${activeNav == 'stats' ? 'active' : ''}">
+            <span class="tab-icon">📈</span>
+            <span>力量统计</span>
+        </a>
+        <a th:href="@{/settings}" class="tab-item" th:classappend="${activeNav == 'settings' ? 'active' : ''}">
+            <span class="tab-icon">🎨</span>
+            <span>外观设置</span>
+        </a>
+    </div>
+</nav>
+
+</body>
+</html>

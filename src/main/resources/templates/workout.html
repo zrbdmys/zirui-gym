@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('训练打卡台')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/workout')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments :: toast}"></div>
+
+    <!-- 顶部：切换“自由自选动作模式”或“计划模板模式” + 组间休息倒计时器 -->
+    <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;">
+        <div class="chip-row" style="margin-bottom:0;">
+            <a th:href="@{/workout(mode='free')}"
+               class="chip"
+               th:classappend="${freeMode ? 'active' : ''}">
+                ✨ 自由训练
+            </a>
+            <a th:each="r : ${routines}"
+               th:href="@{/workout(routineId=${r.id})}"
+               class="chip"
+               th:classappend="${!freeMode and activeRoutine != null and activeRoutine.id == r.id ? 'active' : ''}"
+               th:text="${r.name}">推类日</a>
+        </div>
+
+        <!-- 组间休息倒计时器 -->
+        <div style="display:flex;align-items:center;gap:8px;background:var(--surface-2);padding:8px 14px;border-radius:var(--r);">
+            <span style="font-size:13px;font-weight:600;">⏱️ 休息倒计时：</span>
+            <strong id="rest-timer-display" style="font-size:18px;color:var(--acc);min-width:52px;text-align:center;">00:00</strong>
+            <button type="button" class="btn btn-soft btn-sm" onclick="startRestTimer(60)">60秒</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="startRestTimer(90)">90秒</button>
+            <button type="button" class="btn btn-soft btn-sm" onclick="startRestTimer(120)">120秒</button>
+        </div>
+    </div>
+
+    <!-- ➕ 自选动作添加面板 -->
+    <div class="card" style="border: 1.5px dashed var(--acc); background: color-mix(in srgb, var(--acc) 4%, var(--surface));">
+        <div class="card-title" style="margin-bottom:12px;">
+            <span>➕ 自选动作加入今日训练</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="clearAllExerciseCards()" style="color:var(--red);">
+                🗑️ 清空下方全部动作
+            </button>
+        </div>
+        <div style="display:grid;grid-template-columns:180px 1fr auto;gap:10px;align-items:center;">
+            <div>
+                <select id="picker-muscle-filter" class="select" style="width:100%;" onchange="filterExercisePicker()">
+                    <option value="">全部目标肌群</option>
+                    <option th:each="mf : ${muscleFilters}" th:value="${mf.key}" th:text="${mf.value}">胸大肌</option>
+                </select>
+            </div>
+            <div>
+                <select id="picker-exercise-select" class="select" style="width:100%;font-weight:600;">
+                    <option th:each="ex : ${allExercises}"
+                            th:value="${ex.id}"
+                            th:attr="data-muscle=${ex.primaryMuscle}"
+                            th:text="${ex.nameZh + ' 【' + ex.primaryMuscleZh + ' · ' + ex.equipmentZh + '】'}">
+                        杠铃卧推 【胸部 · 杠铃】
+                    </option>
+                </select>
+            </div>
+            <div>
+                <button type="button" class="btn btn-primary" onclick="addSelectedExerciseToWorkout()">
+                    ➕ 添加该动作
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 训练打卡主表单 -->
+    <form id="workout-form" th:action="@{/workout/save}" method="post" onsubmit="return validateWorkoutSubmit()">
+        <div class="card">
+            <div class="grid-2" style="align-items:center;">
+                <div>
+                    <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">本次训练名称</label>
+                    <input type="text" id="routine-name-input" name="routineName" class="input" style="width:100%;font-weight:600;"
+                           th:value="${freeMode ? '自由自选力量训练' : (activeRoutine != null ? activeRoutine.name : '自由自选力量训练')}" required>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr 2fr;gap:12px;align-items:end;">
+                    <div>
+                        <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">训练时长</label>
+                        <input type="number" name="durationMinutes" class="input" style="width:100%;" value="50" min="5" max="300">
+                    </div>
+                    <div>
+                        <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">当前体重</label>
+                        <input type="number" step="0.1" name="bodyWeightKg" class="input" style="width:100%;"
+                               th:value="${currentBw}" placeholder="选填">
+                    </div>
+                    <div>
+                        <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">状态备注</label>
+                        <input type="text" name="note" class="input" style="width:100%;" placeholder="例如：自选胸背超级组，泵感充盈">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 动作卡片容器（可动态添加或移除任意动作卡片） -->
+        <div id="exercise-cards-container">
+            <div th:each="card, cardStat : ${cards}" class="card workout-exercise-card" th:attr="data-exid=${card.exercise.id}">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+                    <div style="display:flex;gap:14px;align-items:center;">
+                        <img th:src="${card.exercise.stillUrl(user.bodyFigure)}"
+                             alt="动作图"
+                             style="width:68px;height:68px;object-fit:contain;background:#fff;border-radius:12px;border:1px solid var(--sep);padding:4px;cursor:pointer;"
+                             th:attr="data-clip=${card.exercise.clipUrl(user.bodyFigure)}, data-name=${card.exercise.nameZh}"
+                             onclick="openClipPreview(this.getAttribute('data-name'), this.getAttribute('data-clip'))"
+                             title="点击播放连贯动作演示动图">
+                        <div>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <span style="font-size:18px;font-weight:700;" th:text="${card.exercise.nameZh}">杠铃卧推</span>
+                                <span th:if="${card.warmupItem}" class="badge badge-hold">🔥 热身激活</span>
+                                <span class="badge badge-hold" th:text="${card.exercise.primaryMuscleZh}">胸部</span>
+                                <span class="badge badge-new" th:text="${card.exercise.equipmentZh}">杠铃</span>
+                            </div>
+                            <div style="font-size:12px;color:var(--label-2);margin-top:4px;">
+                                参考目标：<b th:text="${card.targetSets + ' 组 × ' + card.repMin + '~' + card.repMax + ' 次'}">3 组 × 8~10 次</b>
+                                · 历史最高极限：<b style="color:var(--acc);" th:text="${card.historicalBest1Rm > 0 ? card.historicalBest1Rm + ' kg' : '暂无记录'}">暂无记录</b>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右上角：渐进超负荷推荐徽章 + 移除此动作按钮 -->
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <div class="badge"
+                             th:classappend="${'badge-' + card.prescription.badgeStyle}"
+                             style="font-size:13px;padding:6px 12px;"
+                             th:text="${card.prescription.reasonBadge}">
+                            首次建档
+                        </div>
+                        <button type="button" class="btn btn-outline btn-sm" style="color:var(--red);"
+                                onclick="removeExerciseCard(this)">
+                            🗑️ 移除此动作
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 杠铃片单侧挂片可视化分解条 (PlateCalculator) -->
+                <div th:if="${card.exercise.equipment == 'barbell' or card.exercise.equipment == 'ez barbell' or card.exercise.equipment == 'smith machine'}"
+                     class="plate-bar-visual" style="margin-bottom:14px;">
+                    <span style="font-size:12px;font-weight:600;color:var(--label-2);margin-right:6px;">
+                        🧮 <span th:text="${card.platePlan.summaryText}">空杆 20kg</span>
+                    </span>
+                    <div class="bar-sleeve"></div>
+                    <span th:each="chip : ${card.platePlan.perSidePlates}"
+                          class="plate-block"
+                          th:style="'height:' + ${chip.heightPx} + 'px;background:' + ${chip.colorHex} + ';'"
+                          th:text="${chip.label}">20</span>
+                </div>
+
+                <!-- 组次录入表格 -->
+                <table class="table-clean" th:id="'set-table-' + ${cardStat.index}">
+                    <thead>
+                    <tr>
+                        <th style="width:70px;">组序</th>
+                        <th style="width:130px;">组类型</th>
+                        <th>配重</th>
+                        <th>完成次数</th>
+                        <th>保留余力</th>
+                        <th style="width:150px;">操作</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="setIdx : ${#numbers.sequence(1, card.targetSets)}">
+                        <td class="set-index-cell" style="font-weight:700;color:var(--label-2);" th:text="'第 ' + ${setIdx} + ' 组'">第 1 组</td>
+                        <td>
+                            <input type="hidden" name="exerciseId" th:value="${card.exercise.id}">
+                            <select name="setType" class="select" style="width:115px;padding:6px 8px;">
+                                <option value="NORMAL" th:selected="${!card.warmupItem}">正式组</option>
+                                <option value="WARMUP" th:selected="${card.warmupItem}">热身组</option>
+                                <option value="TOP">极限冲刺组</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input type="number" step="0.5" name="weightKg" class="input" style="width:110px;font-weight:700;"
+                                   th:value="${card.prescription.recommendedWeightKg}" required>
+                        </td>
+                        <td>
+                            <input type="number" name="reps" class="input" style="width:95px;font-weight:700;"
+                                   th:value="${card.prescription.recommendedReps}" min="1" max="100" required>
+                        </td>
+                        <td>
+                            <select name="rir" class="select" style="width:130px;padding:6px 8px;">
+                                <option value="2">还能做 2 次</option>
+                                <option value="1" selected>还能做 1 次</option>
+                                <option value="0">完全力竭 🔥</option>
+                                <option value="3">还能做 3 次以上</option>
+                            </select>
+                        </td>
+                        <td>
+                            <div style="display:flex;gap:6px;">
+                                <button type="button" class="btn btn-soft btn-sm"
+                                        th:onclick="'startRestTimer(' + ${card.restSeconds} + ')'">
+                                    ✓ 计时
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);"
+                                        onclick="removeSetRow(this)">
+                                    删除
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+
+                <div style="margin-top:10px;">
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            th:attr="data-table='set-table-' + ${cardStat.index}, data-exid=${card.exercise.id}, data-w=${card.prescription.recommendedWeightKg}, data-r=${card.prescription.recommendedReps}"
+                            onclick="appendExtraSet(this)">
+                        + 为该动作加练一组
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 当动作列表为空时的引导提示 -->
+        <div id="empty-workout-hint" class="card"
+             th:style="${cards.isEmpty() ? 'text-align:center;padding:36px 20px;display:block;' : 'text-align:center;padding:36px 20px;display:none;'}">
+            <div style="font-size:36px;margin-bottom:8px;">🏋️</div>
+            <div style="font-size:16px;font-weight:700;margin-bottom:6px;">当前训练台还没有动作</div>
+            <div style="font-size:13px;color:var(--label-2);">
+                请在上方 <b>【➕ 自选动作加入今日训练】</b> 下拉框中挑选你想练的部位和动作，点击 <b>“➕ 添加该动作”</b> 即可开始记录！
+            </div>
+        </div>
+
+        <!-- 底部提交保存整次训练 -->
+        <div style="display:flex;justify-content:flex-end;margin-bottom:24px;">
+            <button type="submit" class="btn btn-primary" style="padding:12px 32px;font-size:16px;">
+                ✅ 完成今日训练并入库
+            </button>
+        </div>
+    </form>
+</main>
+
+<!-- 动作连贯动图预览弹窗 -->
+<div id="clip-modal" class="modal-backdrop" onclick="if(event.target===this) closeClipPreview()">
+    <div class="modal-sheet" style="text-align:center;">
+        <div class="card-title">
+            <span id="clip-modal-title">动作演示</span>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="closeClipPreview()">关闭 ✕</button>
+        </div>
+        <div style="background:#fff;border-radius:14px;padding:12px;border:1px solid var(--sep);">
+            <video id="clip-modal-video" autoplay loop muted playsinline style="max-width:100%;max-height:320px;border-radius:8px;"></video>
+        </div>
+    </div>
+</div>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+
+<script th:inline="javascript">
+    const WEIGHT_UNIT = /*[[${user.weightUnit}]]*/ 'kg';
+    let dynamicTableSeq = 1000;
+    let restInterval = null;
+
+    function startRestTimer(seconds) {
+        if (restInterval) clearInterval(restInterval);
+        let rem = seconds;
+        const el = document.getElementById('rest-timer-display');
+        const render = () => {
+            const m = String(Math.floor(rem / 60)).padStart(2, '0');
+            const s = String(rem % 60).padStart(2, '0');
+            el.textContent = m + ':' + s;
+        };
+        render();
+        restInterval = setInterval(() => {
+            rem--;
+            if (rem <= 0) {
+                clearInterval(restInterval);
+                el.textContent = '🔔 可开练';
+            } else {
+                render();
+            }
+        }, 1000);
+    }
+
+    function filterExercisePicker() {
+        const muscle = document.getElementById('picker-muscle-filter').value;
+        const select = document.getElementById('picker-exercise-select');
+        let firstVisible = null;
+        for (const opt of select.options) {
+            const m = opt.getAttribute('data-muscle') || '';
+            const show = (!muscle || m === muscle);
+            opt.hidden = !show;
+            if (show && !firstVisible) firstVisible = opt;
+        }
+        if (firstVisible) select.value = firstVisible.value;
+    }
+
+    function updateEmptyHint() {
+        const count = document.querySelectorAll('#exercise-cards-container .workout-exercise-card').length;
+        const hint = document.getElementById('empty-workout-hint');
+        if (hint) hint.style.display = count === 0 ? 'block' : 'none';
+    }
+
+    function removeExerciseCard(btn) {
+        const card = btn.closest('.workout-exercise-card');
+        if (card) card.remove();
+        updateEmptyHint();
+    }
+
+    function clearAllExerciseCards() {
+        document.getElementById('exercise-cards-container').innerHTML = '';
+        updateEmptyHint();
+    }
+
+    function renumberSetRows(tbody) {
+        const rows = tbody.querySelectorAll('tr');
+        rows.forEach((tr, idx) => {
+            const cell = tr.querySelector('.set-index-cell');
+            if (cell) cell.textContent = '第 ' + (idx + 1) + ' 组';
+        });
+    }
+
+    function removeSetRow(btn) {
+        const tr = btn.closest('tr');
+        const tbody = tr.closest('tbody');
+        const card = tr.closest('.workout-exercise-card');
+        tr.remove();
+        if (tbody.querySelectorAll('tr').length === 0 && card) {
+            card.remove();
+            updateEmptyHint();
+        } else {
+            renumberSetRows(tbody);
+        }
+    }
+
+    function appendExtraSet(btn) {
+        const tableId = btn.getAttribute('data-table');
+        const exId = btn.getAttribute('data-exid');
+        const w = btn.getAttribute('data-w');
+        const r = btn.getAttribute('data-r');
+        const tbody = document.getElementById(tableId).querySelector('tbody');
+        const nextNum = tbody.querySelectorAll('tr').length + 1;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="set-index-cell" style="font-weight:700;color:var(--label-2);">第 ${nextNum} 组</td>
+            <td>
+                <input type="hidden" name="exerciseId" value="${exId}">
+                <select name="setType" class="select" style="width:115px;padding:6px 8px;">
+                    <option value="NORMAL" selected>正式组</option>
+                    <option value="TOP">极限冲刺组</option>
+                    <option value="WARMUP">热身组</option>
+                </select>
+            </td>
+            <td><input type="number" step="0.5" name="weightKg" class="input" style="width:110px;font-weight:700;" value="${w}" required></td>
+            <td><input type="number" name="reps" class="input" style="width:95px;font-weight:700;" value="${r}" min="1" max="100" required></td>
+            <td>
+                <select name="rir" class="select" style="width:130px;padding:6px 8px;">
+                    <option value="2">还能做 2 次</option>
+                    <option value="1" selected>还能做 1 次</option>
+                    <option value="0">完全力竭 🔥</option>
+                    <option value="3">还能做 3 次以上</option>
+                </select>
+            </td>
+            <td>
+                <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn btn-soft btn-sm" onclick="startRestTimer(90)">✓ 计时</button>
+                    <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="removeSetRow(this)">删除</button>
+                </div>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    }
+
+    async function addSelectedExerciseToWorkout() {
+        const select = document.getElementById('picker-exercise-select');
+        const exId = select.value;
+        if (!exId) return;
+
+        const resp = await fetch('/api/workout-exercise-card?exId=' + encodeURIComponent(exId));
+        if (!resp.ok) return;
+        const c = await resp.json();
+
+        dynamicTableSeq++;
+        const tableId = 'set-table-' + dynamicTableSeq;
+        const bestText = c.historicalBest1Rm > 0 ? (c.historicalBest1Rm + ' kg') : '暂无记录';
+
+        let plateHtml = '';
+        if (c.equipment === 'barbell' || c.equipment === 'ez barbell' || c.equipment === 'smith machine') {
+            const chips = (c.perSidePlates || []).map(p =>
+                `<span class="plate-block" style="height:${p.heightPx}px;background:${p.colorHex};">${p.label}</span>`
+            ).join('');
+            plateHtml = `
+                <div class="plate-bar-visual" style="margin-bottom:14px;">
+                    <span style="font-size:12px;font-weight:600;color:var(--label-2);margin-right:6px;">
+                        🧮 <span>${c.plateSummary}</span>
+                    </span>
+                    <div class="bar-sleeve"></div>
+                    ${chips}
+                </div>
+            `;
+        }
+
+        let rowsHtml = '';
+        for (let i = 1; i <= (c.targetSets || 3); i++) {
+            rowsHtml += `
+                <tr>
+                    <td class="set-index-cell" style="font-weight:700;color:var(--label-2);">第 ${i} 组</td>
+                    <td>
+                        <input type="hidden" name="exerciseId" value="${c.id}">
+                        <select name="setType" class="select" style="width:115px;padding:6px 8px;">
+                            <option value="NORMAL" selected>正式组</option>
+                            <option value="WARMUP">热身组</option>
+                            <option value="TOP">极限冲刺组</option>
+                        </select>
+                    </td>
+                    <td><input type="number" step="0.5" name="weightKg" class="input" style="width:110px;font-weight:700;" value="${c.recommendedWeightKg}" required></td>
+                    <td><input type="number" name="reps" class="input" style="width:95px;font-weight:700;" value="${c.recommendedReps}" min="1" max="100" required></td>
+                    <td>
+                        <select name="rir" class="select" style="width:130px;padding:6px 8px;">
+                            <option value="2">还能做 2 次</option>
+                            <option value="1" selected>还能做 1 次</option>
+                            <option value="0">完全力竭 🔥</option>
+                            <option value="3">还能做 3 次以上</option>
+                        </select>
+                    </td>
+                    <td>
+                        <div style="display:flex;gap:6px;">
+                            <button type="button" class="btn btn-soft btn-sm" onclick="startRestTimer(${c.restSeconds || 90})">✓ 计时</button>
+                            <button type="button" class="btn btn-ghost btn-sm" style="color:var(--red);" onclick="removeSetRow(this)">删除</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }
+
+        const cardEl = document.createElement('div');
+        cardEl.className = 'card workout-exercise-card';
+        cardEl.setAttribute('data-exid', c.id);
+        cardEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px;">
+                <div style="display:flex;gap:14px;align-items:center;">
+                    <img src="${c.stillUrl}" alt="动作图"
+                         style="width:68px;height:68px;object-fit:contain;background:#fff;border-radius:12px;border:1px solid var(--sep);padding:4px;cursor:pointer;"
+                         onclick="openClipPreview('${c.nameZh}', '${c.clipUrl}')"
+                         title="点击播放连贯动作演示动图">
+                    <div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <span style="font-size:18px;font-weight:700;">${c.nameZh}</span>
+                            <span class="badge badge-hold">${c.primaryMuscleZh}</span>
+                            <span class="badge badge-new">${c.equipmentZh}</span>
+                        </div>
+                        <div style="font-size:12px;color:var(--label-2);margin-top:4px;">
+                            参考目标：<b>${c.targetSets} 组 × ${c.repMin}~${c.repMax} 次</b>
+                            · 历史最高极限：<b style="color:var(--acc);">${bestText}</b>
+                        </div>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div class="badge badge-${c.badgeStyle}" style="font-size:13px;padding:6px 12px;">
+                        ${c.reasonBadge}
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" style="color:var(--red);" onclick="removeExerciseCard(this)">
+                        🗑️ 移除此动作
+                    </button>
+                </div>
+            </div>
+            ${plateHtml}
+            <table class="table-clean" id="${tableId}">
+                <thead>
+                <tr>
+                    <th style="width:70px;">组序</th>
+                    <th style="width:130px;">组类型</th>
+                    <th>配重</th>
+                    <th>完成次数</th>
+                    <th>保留余力</th>
+                    <th style="width:150px;">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                    ${rowsHtml}
+                </tbody>
+            </table>
+            <div style="margin-top:10px;">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        data-table="${tableId}" data-exid="${c.id}" data-w="${c.recommendedWeightKg}" data-r="${c.recommendedReps}"
+                        onclick="appendExtraSet(this)">
+                    + 为该动作加练一组
+                </button>
+            </div>
+        `;
+
+        document.getElementById('exercise-cards-container').appendChild(cardEl);
+        updateEmptyHint();
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function validateWorkoutSubmit() {
+        const sets = document.querySelectorAll('#workout-form input[name="exerciseId"]');
+        if (sets.length === 0) {
+            alert('请至少添加一个训练动作后再提交保存！');
+            return false;
+        }
+        return true;
+    }
+
+    function openClipPreview(name, clipUrl) {
+        document.getElementById('clip-modal-title').textContent = name + ' · 标准动作演示';
+        const vid = document.getElementById('clip-modal-video');
+        vid.src = clipUrl;
+        vid.play();
+        document.getElementById('clip-modal').classList.add('open');
+    }
+
+    function closeClipPreview() {
+        const vid = document.getElementById('clip-modal-video');
+        vid.pause();
+        document.getElementById('clip-modal').classList.remove('open');
+    }
+</script>
+</body>
+</html>

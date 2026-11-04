@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('动作图库')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/exercises')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments :: toast}"></div>
+
+    <!-- 搜索与多维筛选卡片 -->
+    <div class="card">
+        <div class="card-title">
+            <span>📚 健身动作图库</span>
+            <form th:action="@{/exercises}" method="get" style="display:flex;gap:8px;">
+                <input type="hidden" name="muscle" th:value="${selectedMuscle}">
+                <input type="hidden" name="equipment" th:value="${selectedEq}">
+                <input type="text" name="q" class="input" placeholder="输入动作名/肌群/器械搜索..." th:value="${searchQuery}" style="width:220px;">
+                <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+                <a th:if="${!searchQuery.isEmpty() or !selectedMuscle.isEmpty() or !selectedEq.isEmpty()}"
+                   th:href="@{/exercises}" class="btn btn-ghost btn-sm">重置</a>
+            </form>
+        </div>
+
+        <!-- 按目标肌群筛选 -->
+        <div style="font-size:12px;color:var(--label-2);font-weight:600;margin-bottom:6px;">按目标主肌群筛选：</div>
+        <div class="chip-row">
+            <a th:href="@{/exercises(equipment=${selectedEq}, q=${searchQuery})}"
+               class="chip" th:classappend="${selectedMuscle == '' ? 'active' : ''}">全部肌群</a>
+            <a th:each="entry : ${muscleFilters}"
+               th:href="@{/exercises(muscle=${entry.key}, equipment=${selectedEq}, q=${searchQuery})}"
+               class="chip"
+               th:classappend="${selectedMuscle == entry.key ? 'active' : ''}"
+               th:text="${entry.value}">胸部</a>
+        </div>
+
+        <!-- 按训练器械筛选 -->
+        <div style="font-size:12px;color:var(--label-2);font-weight:600;margin-bottom:6px;">按训练器械筛选：</div>
+        <div class="chip-row" style="margin-bottom:0;">
+            <a th:href="@{/exercises(muscle=${selectedMuscle}, q=${searchQuery})}"
+               class="chip" th:classappend="${selectedEq == '' ? 'active' : ''}">全部器械</a>
+            <a th:each="entry : ${eqFilters}"
+               th:href="@{/exercises(muscle=${selectedMuscle}, equipment=${entry.key}, q=${searchQuery})}"
+               class="chip"
+               th:classappend="${selectedEq == entry.key ? 'active' : ''}"
+               th:text="${entry.value}">杠铃</a>
+        </div>
+    </div>
+
+    <!-- 动作网格展示 -->
+    <div class="ex-grid">
+        <div th:each="ex : ${exercises}" class="ex-card"
+             th:attr="data-id=${ex.id},
+                      data-name=${ex.nameZh},
+                      data-clip=${ex.clipUrl(user.bodyFigure)},
+                      data-muscle=${ex.primaryMuscleZh},
+                      data-sec=${ex.secondaryMusclesZh},
+                      data-eq=${ex.equipmentZh},
+                      data-desc=${ex.descriptionZh},
+                      data-steps=${ex.instructionsText},
+                      data-best=${best1RmMap.getOrDefault(ex.id, 0.0)}"
+             onclick="openExerciseModal(this)">
+
+            <div class="ex-thumb-wrap">
+                <img th:src="${ex.stillUrl(user.bodyFigure)}" th:alt="${ex.nameZh}" loading="lazy">
+                <span class="ex-play-badge">▶ 点击看动图与步骤</span>
+            </div>
+
+            <div class="ex-body">
+                <div>
+                    <div style="font-size:15px;font-weight:700;margin-bottom:6px;" th:text="${ex.nameZh}">杠铃卧推</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                        <span class="badge badge-hold" th:text="${ex.primaryMuscleZh}">胸部</span>
+                        <span class="badge badge-new" th:text="${ex.equipmentZh}">杠铃</span>
+                    </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--label-2);padding-top:8px;border-top:1px solid var(--sep);">
+                    <span>最高极限：</span>
+                    <strong style="color:var(--acc);"
+                            th:text="${best1RmMap.containsKey(ex.id) ? best1RmMap.get(ex.id) + ' kg 🏆' : '待解锁'}">102.5 kg 🏆</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- 动作详情与原版连贯动图 (.mp4) + 全中文步骤弹窗 -->
+<div id="ex-detail-modal" class="modal-backdrop" onclick="if(event.target===this) closeExerciseModal()">
+    <div class="modal-sheet">
+        <div class="card-title" style="margin-bottom:10px;">
+            <div>
+                <div id="modal-ex-name" style="font-size:20px;font-weight:700;">杠铃卧推</div>
+                <div style="display:flex;gap:6px;margin-top:6px;">
+                    <span id="modal-ex-muscle" class="badge badge-hold">胸部</span>
+                    <span id="modal-ex-eq" class="badge badge-new">杠铃</span>
+                    <span id="modal-ex-best" class="badge badge-up">最佳 1RM: 100kg</span>
+                </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="closeExerciseModal()">关闭 ✕</button>
+        </div>
+
+        <!-- 原版连贯演示动图播放器 -->
+        <div style="background:#ffffff;border-radius:14px;padding:10px;border:1px solid var(--sep);text-align:center;margin-bottom:14px;">
+            <video id="modal-ex-video" autoplay loop muted playsinline style="max-width:100%;max-height:260px;border-radius:8px;"></video>
+        </div>
+
+        <!-- 中文解剖与发力概述 -->
+        <div style="background:var(--surface-2);padding:12px 14px;border-radius:12px;font-size:13px;margin-bottom:14px;">
+            <div style="font-weight:700;margin-bottom:4px;">🎯 动作发力概述 · 协同肌群：<span id="modal-ex-sec">肱三头肌</span></div>
+            <div id="modal-ex-desc" style="color:var(--label-2);">动作说明</div>
+        </div>
+
+        <!-- 全中文分步操作指南 -->
+        <div style="font-weight:700;font-size:14px;margin-bottom:8px;">📋 标准动作执行步骤</div>
+        <ol id="modal-ex-steps" style="padding-left:20px;font-size:13.5px;display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+        </ol>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+            <a id="modal-stats-link" href="/stats" class="btn btn-soft btn-sm">📈 查看力量增长曲线</a>
+            <a id="modal-workout-link" href="/workout?mode=free" class="btn btn-primary btn-sm">🏋️ 选此动作去训练</a>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="closeExerciseModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+
+<script>
+    function openExerciseModal(card) {
+        const id = card.getAttribute('data-id');
+        const name = card.getAttribute('data-name');
+        const clip = card.getAttribute('data-clip');
+        const muscle = card.getAttribute('data-muscle');
+        const sec = card.getAttribute('data-sec');
+        const eq = card.getAttribute('data-eq');
+        const desc = card.getAttribute('data-desc');
+        const stepsRaw = card.getAttribute('data-steps') || '';
+        const best = parseFloat(card.getAttribute('data-best') || '0');
+
+        document.getElementById('modal-ex-name').textContent = name;
+        document.getElementById('modal-ex-muscle').textContent = '主肌群：' + muscle;
+        document.getElementById('modal-ex-eq').textContent = '器械：' + eq;
+        document.getElementById('modal-ex-sec').textContent = sec || '核心稳定肌群';
+        document.getElementById('modal-ex-desc').textContent = desc;
+        document.getElementById('modal-ex-best').textContent = best > 0 ? ('最佳极限: ' + best + ' kg 🏆') : '暂无历史打卡';
+        document.getElementById('modal-stats-link').href = '/stats?exId=' + encodeURIComponent(id);
+        document.getElementById('modal-workout-link').href = '/workout?mode=free&addExId=' + encodeURIComponent(id);
+
+        const stepsOl = document.getElementById('modal-ex-steps');
+        stepsOl.innerHTML = '';
+        stepsRaw.split('||').filter(Boolean).forEach(s => {
+            const li = document.createElement('li');
+            li.textContent = s;
+            stepsOl.appendChild(li);
+        });
+
+        const video = document.getElementById('modal-ex-video');
+        video.src = clip;
+        video.play();
+
+        document.getElementById('ex-detail-modal').classList.add('open');
+    }
+
+    function closeExerciseModal() {
+        const video = document.getElementById('modal-ex-video');
+        video.pause();
+        document.getElementById('ex-detail-modal').classList.remove('open');
+    }
+</script>
+</body>
+</html>

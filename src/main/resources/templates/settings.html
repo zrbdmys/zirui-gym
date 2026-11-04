@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('外观设置')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/settings')}"></header>
+
+<main class="container" style="max-width:760px;">
+    <div th:replace="~{fragments :: toast}"></div>
+
+    <form th:action="@{/settings/save}" method="post" id="settings-form">
+        <!-- 1. 外观与主题强调色定制 -->
+        <div class="section-label">🎨 界面外观与主题定制</div>
+        <div class="card">
+            <!-- 浅色 / 深色模式切换 -->
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+                <div style="font-weight:600;font-size:15px;">界面主题模式</div>
+                <div style="display:flex;gap:8px;">
+                    <label class="chip" th:classappend="${user.theme == 'light' ? 'active' : ''}" onclick="setThemeLive('light')">
+                        <input type="radio" name="theme" value="light" th:checked="${user.theme == 'light'}" style="display:none;">
+                        ☀️ 清爽浅色
+                    </label>
+                    <label class="chip" th:classappend="${user.theme == 'dark' ? 'active' : ''}" onclick="setThemeLive('dark')">
+                        <input type="radio" name="theme" value="dark" th:checked="${user.theme == 'dark'}" style="display:none;">
+                        🌙 沉浸深色
+                    </label>
+                </div>
+            </div>
+
+            <!-- 8 种官方主题强调色 + 自定义取色器 -->
+            <div style="padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                    <div style="font-weight:600;font-size:15px;">主题强调色</div>
+                    <input type="hidden" name="accent" id="accent-input" th:value="${user.accent}">
+                    <span id="accent-label" class="badge badge-hold">当前配色</span>
+                </div>
+
+                <div class="swatch-row">
+                    <button type="button" class="swatch-btn" style="background:#007aff;" title="天空蓝"
+                            th:classappend="${user.accent == 'sky' ? 'active' : ''}" onclick="pickAccent('sky', '天空蓝', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#34c759;" title="青柠绿"
+                            th:classappend="${user.accent == 'lime' ? 'active' : ''}" onclick="pickAccent('lime', '青柠绿', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#ff9500;" title="活力橙"
+                            th:classappend="${user.accent == 'orange' ? 'active' : ''}" onclick="pickAccent('orange', '活力橙', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#af52de;" title="紫罗兰"
+                            th:classappend="${user.accent == 'violet' ? 'active' : ''}" onclick="pickAccent('violet', '紫罗兰', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#ff2d55;" title="樱花粉"
+                            th:classappend="${user.accent == 'pink' ? 'active' : ''}" onclick="pickAccent('pink', '樱花粉', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#ff3b30;" title="珊瑚红"
+                            th:classappend="${user.accent == 'red' ? 'active' : ''}" onclick="pickAccent('red', '珊瑚红', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#30b0c7;" title="碧海青"
+                            th:classappend="${user.accent == 'teal' ? 'active' : ''}" onclick="pickAccent('teal', '碧海青', this)"></button>
+                    <button type="button" class="swatch-btn" style="background:#ffcc00;" title="流光金"
+                            th:classappend="${user.accent == 'gold' ? 'active' : ''}" onclick="pickAccent('gold', '流光金', this)"></button>
+
+                    <!-- 自定义取色器 -->
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--label-2);margin-left:8px;cursor:pointer;white-space:nowrap;">
+                        <span>🎨 自定义颜色：</span>
+                        <input type="color" id="custom-color-picker"
+                               th:value="${isCustomAccent ? user.accent : '#007aff'}"
+                               onchange="pickCustomHex(this.value)"
+                               style="width:32px;height:32px;border:none;background:transparent;cursor:pointer;">
+                    </label>
+                </div>
+            </div>
+
+            <!-- 人体肌肉图与动作动图模特切换 -->
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
+                <div style="font-weight:600;font-size:15px;">人体解剖图与动作演示模特</div>
+                <select name="bodyFigure" class="select" style="width:170px;">
+                    <option value="male" th:selected="${user.bodyFigure == 'male'}">👨 男性模特</option>
+                    <option value="female" th:selected="${user.bodyFigure == 'female'}">👩 女性模特</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 2. 力量计算与器械参数配置 -->
+        <div class="section-label">🧮 力量计算与器械配置</div>
+        <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+                <div style="font-weight:600;font-size:15px;">单次极限力量估算公式</div>
+                <select name="oneRmFormula" class="select" style="width:260px;">
+                    <option th:each="entry : ${formulas}"
+                            th:value="${entry.key}"
+                            th:selected="${user.oneRmFormula == entry.key}"
+                            th:text="${entry.value}">经典估算公式</option>
+                </select>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+                <div style="font-weight:600;font-size:15px;">标准杠铃空杆重量</div>
+                <select name="barWeightKg" class="select" style="width:200px;">
+                    <option value="20.0" th:selected="${user.barWeightKg == 20.0}">20 kg · 标准男子奥杆</option>
+                    <option value="15.0" th:selected="${user.barWeightKg == 15.0}">15 kg · 标准女子奥杆</option>
+                    <option value="10.0" th:selected="${user.barWeightKg == 10.0}">10 kg · 曲杆或训练杆</option>
+                </select>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
+                <div style="font-weight:600;font-size:15px;">个人昵称显示</div>
+                <input type="text" name="displayName" class="input" style="width:200px;" th:value="${user.displayName}" required>
+            </div>
+        </div>
+
+        <!-- 3. AI 智能计划引擎与大模型配置 -->
+        <div class="section-label">🤖 AI 智能计划引擎配置</div>
+        <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+                <div style="font-weight:600;font-size:15px;">AI 驱动引擎模式</div>
+                <select name="aiProvider" id="aiProviderSelect" class="select" style="width:280px;" onchange="onAiProviderChange(this.value)">
+                    <option value="local" th:selected="${user.aiProvider == 'local'}">🧠 内置运动科学专家引擎 · 免密钥</option>
+                    <option value="cloud" th:selected="${user.aiProvider != 'local'}">☁️ 云端大模型接口 · 密钥接入</option>
+                </select>
+            </div>
+
+            <div id="cloudAiConfigBox" th:style="${user.aiProvider == 'local' ? 'display:none;' : 'display:block;'}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span style="font-weight:600;font-size:15px;">接口密钥</span>
+                        <span id="keySavedBadge" th:style="${!#strings.isEmpty(user.aiApiKey) ? 'display:inline-flex;' : 'display:none;'}" class="badge badge-up">🔒 已绑定密钥</span>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input type="password" name="aiApiKey" id="aiApiKeyInput" class="input" style="width:220px;" value=""
+                               autocomplete="new-password"
+                               oninput="onApiKeyPaste(this.value)"
+                               th:placeholder="${!#strings.isEmpty(user.aiApiKey) ? '已安全保存，留空保持不变' : '粘贴密钥后自动识别'}">
+                        <button type="button" id="btnVerifyKey" class="btn btn-primary btn-sm" onclick="verifyAiKeyLive()">⚡ 验证并绑定</button>
+                    </div>
+                </div>
+
+                <div id="keyVerifyResultBox" style="display:none;padding:10px 14px;border-radius:10px;margin-bottom:16px;font-size:13px;font-weight:600;"></div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+                    <div style="font-weight:600;font-size:15px;">模型名称</div>
+                    <input type="text" name="aiModel" id="aiModelInput" class="input" style="width:280px;" th:value="${user.aiModel}" placeholder="粘贴密钥后自动匹配或手动填写">
+                </div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
+                    <div style="font-weight:600;font-size:15px;">接口地址</div>
+                    <input type="text" name="aiBaseUrl" id="aiBaseUrlInput" class="input" style="width:280px;" th:value="${user.aiBaseUrl}" placeholder="选填，留空将根据密钥自动匹配">
+                </div>
+            </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;margin-bottom:24px;">
+            <button type="submit" class="btn btn-primary" style="padding:11px 28px;font-size:15px;">
+                💾 保存全部设置
+            </button>
+        </div>
+    </form>
+
+    <!-- 3. 账号与数据管理 -->
+    <div class="section-label">👤 账号与数据管理</div>
+    <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--sep);margin-bottom:16px;">
+            <div style="font-weight:600;font-size:15px;">当前登录用户：<span th:text="${user.displayName}" style="color:var(--acc);">力量训练者</span></div>
+            <a th:href="@{/login}" class="btn btn-soft btn-sm">👤 切换或注册账号</a>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;">
+            <div style="font-weight:600;font-size:15px;">清空训练与体重数据</div>
+            <form th:action="@{/home/clear-data}" method="post" style="margin:0;"
+                  onsubmit="return confirm('确定清空当前账号的所有训练与体重记录吗？');">
+                <button type="submit" class="btn btn-outline btn-sm" style="color:var(--red);">🧹 清空全部记录</button>
+            </form>
+        </div>
+    </div>
+</main>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+
+<script>
+    function setThemeLive(theme) {
+        document.documentElement.setAttribute('data-theme', theme);
+        document.getElementById('settings-form').submit();
+    }
+
+    function pickAccent(key, labelZh, btn) {
+        document.documentElement.setAttribute('data-accent', key);
+        document.documentElement.style.removeProperty('--acc');
+        document.documentElement.style.removeProperty('--acc-2');
+        document.getElementById('accent-input').value = key;
+        document.getElementById('accent-label').textContent = labelZh || '已选配色';
+        document.querySelectorAll('.swatch-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    function pickCustomHex(hex) {
+        document.documentElement.setAttribute('data-accent', 'custom');
+        document.documentElement.style.setProperty('--acc', hex);
+        document.documentElement.style.setProperty('--acc-2', hex);
+        document.getElementById('accent-input').value = hex;
+        document.getElementById('accent-label').textContent = hex;
+        document.querySelectorAll('.swatch-btn').forEach(b => b.classList.remove('active'));
+    }
+
+    function onAiProviderChange(val) {
+        const box = document.getElementById('cloudAiConfigBox');
+        box.style.display = (val === 'local') ? 'none' : 'block';
+    }
+
+    function onApiKeyPaste(val) {
+        const k = (val || '').trim();
+        const modelInput = document.getElementById('aiModelInput');
+        const urlInput = document.getElementById('aiBaseUrlInput');
+        if (k.startsWith('AQ.') || k.startsWith('AIza')) {
+            if (!modelInput.value || modelInput.value === 'deepseek-chat' || modelInput.value === 'gemini-2.5-flash' || modelInput.value === 'gemini-3.5-flash') {
+                modelInput.value = 'gemini-flash-lite-latest';
+            }
+            if (!urlInput.value || urlInput.value.includes('deepseek.com')) {
+                urlInput.value = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+            }
+        }
+    }
+
+    async function verifyAiKeyLive() {
+        const keyInput = document.getElementById('aiApiKeyInput');
+        const modelInput = document.getElementById('aiModelInput');
+        const urlInput = document.getElementById('aiBaseUrlInput');
+        const btn = document.getElementById('btnVerifyKey');
+        const resBox = document.getElementById('keyVerifyResultBox');
+
+        const keyVal = keyInput.value.trim();
+        const hasSavedBadge = document.getElementById('keySavedBadge').style.display !== 'none';
+        if (!keyVal && !hasSavedBadge) {
+            resBox.style.display = 'block';
+            resBox.style.background = 'rgba(255,59,48,0.12)';
+            resBox.style.color = 'var(--red)';
+            resBox.textContent = '⚠️ 请先在输入框中粘贴您的接口密钥';
+            return;
+        }
+
+        if (keyVal) onApiKeyPaste(keyVal);
+        btn.disabled = true;
+        btn.textContent = '⏳ 正在连接大模型...';
+        resBox.style.display = 'block';
+        resBox.style.background = 'var(--acc-soft)';
+        resBox.style.color = 'var(--acc)';
+        resBox.textContent = '⏳ 正在向云端大模型发送连通性验证请求...';
+
+        try {
+            const params = new URLSearchParams();
+            params.set('apiKey', keyVal);
+            params.set('model', modelInput.value.trim());
+            params.set('baseUrl', urlInput.value.trim());
+
+            const resp = await fetch('/api/ai-plan/verify-key', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: params.toString()
+            });
+            const data = await resp.json();
+            if (data.ok) {
+                modelInput.value = data.model || modelInput.value;
+                urlInput.value = data.baseUrl || urlInput.value;
+                document.getElementById('keySavedBadge').style.display = 'inline-flex';
+                keyInput.value = '';
+                keyInput.placeholder = '已安全保存，留空保持不变';
+                resBox.style.background = 'rgba(52,199,89,0.14)';
+                resBox.style.color = 'var(--green)';
+                resBox.textContent = data.message + (data.reply ? ' ｜ 模型实测问候：“' + data.reply + '”' : '');
+            } else {
+                resBox.style.background = 'rgba(255,59,48,0.12)';
+                resBox.style.color = 'var(--red)';
+                resBox.textContent = '❌ ' + (data.message || '验证失败');
+            }
+        } catch (err) {
+            resBox.style.background = 'rgba(255,59,48,0.12)';
+            resBox.style.color = 'var(--red)';
+            resBox.textContent = '❌ 请求异常，请重试';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '⚡ 验证并绑定';
+        }
+    }
+</script>
+</body>
+</html>

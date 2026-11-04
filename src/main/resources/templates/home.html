@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('今日看板')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/home')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments :: toast}"></div>
+
+    <!-- 顶部 4 项核心运动指标 -->
+    <div class="grid-4">
+        <div class="stat-card" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <div class="stat-label">累计训练打卡</div>
+                <div class="stat-value"><span th:text="${totalWorkouts}">0</span> <small style="font-size:14px;font-weight:500;">次</small></div>
+            </div>
+            <div style="width:46px;height:46px;border-radius:14px;background:var(--acc-soft);display:flex;align-items:center;justify-content:center;font-size:22px;">
+                🗓️
+            </div>
+        </div>
+        <div class="stat-card" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <div class="stat-label">累计举铁总容量</div>
+                <div class="stat-value"><span th:text="${totalVolumeTons}">0.0</span> <small style="font-size:14px;font-weight:500;">吨</small></div>
+            </div>
+            <div style="width:46px;height:46px;border-radius:14px;background:var(--acc-soft);display:flex;align-items:center;justify-content:center;font-size:22px;">
+                🏋️
+            </div>
+        </div>
+        <div class="stat-card" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <div class="stat-label">已激活训练肌群</div>
+                <div class="stat-value"><span th:text="${trainedCount}">0</span> <small style="font-size:14px;font-weight:500;">/ 18 个</small></div>
+            </div>
+            <div style="width:46px;height:46px;border-radius:14px;background:var(--acc-soft);display:flex;align-items:center;justify-content:center;font-size:22px;">
+                🧬
+            </div>
+        </div>
+        <div class="stat-card" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+                <div class="stat-label">最新记录体重</div>
+                <div class="stat-value" th:if="${latestWeight != null}">
+                    <span th:text="${latestWeight}">70.0</span> <small style="font-size:14px;font-weight:500;" th:text="${user.weightUnit}">kg</small>
+                </div>
+                <div class="stat-value" th:if="${latestWeight == null}" style="font-size:20px;color:var(--label-2);">
+                    未录入
+                </div>
+            </div>
+            <div style="width:46px;height:46px;border-radius:14px;background:var(--acc-soft);display:flex;align-items:center;justify-content:center;font-size:22px;">
+                ⚖️
+            </div>
+        </div>
+    </div>
+
+    <!-- 今日智能推荐训练计划卡片 -->
+    <div class="card" th:if="${recommendedRoutine != null}" style="border-left: 5px solid var(--acc);">
+        <div class="card-title" style="margin-bottom:14px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span style="font-size:20px;font-weight:700;" th:text="${recommendedRoutine.name}">推类日 · 胸肩三头强化</span>
+                <span class="badge badge-hold">今日推荐</span>
+                <span class="badge badge-new" th:text="${recommendedRoutine.dayLabel}">周一 / 周四</span>
+                <span class="badge badge-up" th:text="${recommendedRoutine.progressionPolicyZh}">双因素递增</span>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <a th:href="@{/ai-plan}" class="btn btn-primary">
+                    ✨ AI 智能计划
+                </a>
+                <a th:href="@{/workout(mode='free')}" class="btn btn-soft">
+                    🎯 自由自选动作
+                </a>
+                <a th:href="@{/workout(routineId=${recommendedRoutine.id})}" class="btn btn-soft">
+                    📋 按推荐模板开练
+                </a>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(165px, 1fr));gap:10px;">
+            <div th:each="it : ${recommendedRoutine.items}"
+                 style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--surface-2);border-radius:12px;border:1px solid var(--sep);">
+                <img th:src="${it.exercise.stillUrl(user.bodyFigure)}"
+                     style="width:42px;height:42px;object-fit:contain;background:#fff;border-radius:8px;padding:2px;flex-shrink:0;">
+                <div style="min-width:0;">
+                    <div style="font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
+                         th:text="${it.exercise.nameZh}">杠铃卧推</div>
+                    <div style="font-size:12px;color:var(--label-2);"
+                         th:text="${it.targetSets + ' 组 × ' + it.repMin + '~' + it.repMax + ' 次'}">3 组 × 8~10 次</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 核心亮点：全身 18 肌群指数半衰期恢复热力图 (SVG 原版解剖图 + 生理恢复列表) -->
+    <div class="grid-2">
+        <!-- 左侧：原版正反面人体肌肉 SVG 矢量图 -->
+        <div class="card">
+            <div class="card-title">
+                <span>🧬 全身肌群疲劳恢复解剖图</span>
+                <span class="badge badge-hold" th:text="${user.bodyFigure == 'female' ? '女性解剖图' : '男性解剖图'}">男性解剖图</span>
+            </div>
+
+            <!-- 悬停提示条 -->
+            <div id="svg-hover-banner" style="text-align:center;font-size:13px;font-weight:600;padding:8px 12px;border-radius:8px;background:var(--surface-2);margin-bottom:12px;">
+                👆 悬停下方肌肉部位查看恢复状态
+            </div>
+
+            <!-- 正面 & 背面双视图容器 -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center;justify-items:center;padding:8px 0;">
+                <div style="text-align:center;width:100%;">
+                    <div style="font-size:12px;color:var(--label-2);margin-bottom:4px;font-weight:600;">正面</div>
+                    <svg id="body-svg-front" style="width:100%;max-width:190px;height:auto;"></svg>
+                </div>
+                <div style="text-align:center;width:100%;">
+                    <div style="font-size:12px;color:var(--label-2);margin-bottom:4px;font-weight:600;">背面</div>
+                    <svg id="body-svg-back" style="width:100%;max-width:190px;height:auto;"></svg>
+                </div>
+            </div>
+
+            <!-- 图例说明 -->
+            <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--label-2);margin-top:8px;padding-top:10px;border-top:1px solid var(--sep);">
+                <span><b style="color:var(--body-base);">●</b> 未录入数据</span>
+                <span><b style="color:#34c759;">●</b> 充沛可练 (&gt;75%)</span>
+                <span><b style="color:#ff9500;">●</b> 恢复中 (50%~75%)</span>
+                <span><b style="color:#ff3b30;">●</b> 深度疲劳 (&lt;50%)</span>
+            </div>
+        </div>
+
+        <!-- 右侧：18 肌群半衰期与恢复进度条明细 -->
+        <div class="card" style="max-height:520px;overflow-y:auto;">
+            <div class="card-title">
+                <span>⏱️ 全身 18 肌群恢复状态</span>
+            </div>
+            <table class="table-clean">
+                <thead>
+                <tr>
+                    <th>肌群名称</th>
+                    <th>恢复周期</th>
+                    <th>恢复进度</th>
+                    <th>当前状态</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${muscles}">
+                    <td style="font-weight:600;" th:text="${m.nameZh}">胸大肌</td>
+                    <td style="font-size:12px;color:var(--label-2);" th:text="${m.halfLifeHours + 'h'}">30h</td>
+                    <td style="width:140px;">
+                        <div th:if="${m.state == 'untrained'}" style="font-size:12px;color:var(--label-3);">
+                            — 尚未录入训练
+                        </div>
+                        <div th:if="${m.state != 'untrained'}" style="display:flex;align-items:center;gap:8px;">
+                            <div style="flex:1;height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;">
+                                <div th:style="'width:' + ${m.recoveryPct} + '%;height:100%;background:' + ${m.heatColor} + ';border-radius:99px;'"></div>
+                            </div>
+                            <span style="font-size:12px;font-weight:600;min-width:34px;" th:text="${m.recoveryPct + '%'}">85%</span>
+                        </div>
+                    </td>
+                    <td>
+                        <span th:if="${m.state == 'untrained'}" class="badge"
+                              style="background:var(--surface-2);color:var(--label-2);">
+                            未录入数据
+                        </span>
+                        <span th:if="${m.state != 'untrained'}" class="badge"
+                              th:style="'background: color-mix(in srgb, ' + ${m.heatColor} + ' 16%, transparent); color:' + ${m.heatColor}"
+                              th:text="${m.stateLabelZh}">充沛可练</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 最近训练打卡历史流 -->
+    <div class="card">
+        <div class="card-title">
+            <span>📋 最近训练打卡记录</span>
+            <div style="display:flex;align-items:center;gap:12px;">
+                <form th:if="${!recentWorkouts.isEmpty()}" th:action="@{/home/clear-data}" method="post" style="margin:0;">
+                    <button type="submit" class="btn btn-outline btn-sm" style="color:var(--red);">🧹 清空测试记录</button>
+                </form>
+                <a th:href="@{/stats}" style="font-size:13px;font-weight:600;">查看完整力量曲线 →</a>
+            </div>
+        </div>
+        <div th:if="${recentWorkouts.isEmpty()}"
+             style="text-align:center;padding:28px 16px;background:var(--surface-2);border-radius:var(--r);color:var(--label-2);font-size:14px;">
+            暂无打卡记录，点击上方 <b>“✨ 自由自选动作开练”</b> 或 <b>“📋 按推荐模板开练”</b> 记录第一课吧！
+        </div>
+        <div th:each="w : ${recentWorkouts}" style="padding:14px 0;border-bottom:1px solid var(--sep);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <div>
+                    <strong style="font-size:15px;" th:text="${w.routineName}">A. 推类日 · 胸肩三头强化</strong>
+                    <span style="font-size:12px;color:var(--label-2);margin-left:8px;"
+                          th:text="${#temporals.format(w.startedAt, 'yyyy-MM-dd HH:mm')}">2026-11-03 10:00</span>
+                </div>
+                <div style="font-size:13px;font-weight:600;color:var(--acc);">
+                    总容量 <span th:text="${w.totalVolumeKg}">4250</span> kg · <span th:text="${w.totalSets}">12</span> 组 · <span th:text="${w.durationMinutes}">50</span> 分钟
+                </div>
+            </div>
+            <div style="font-size:13px;color:var(--label-2);margin-bottom:6px;" th:if="${w.note != null and !w.note.isEmpty()}"
+                 th:text="'💡 备注：' + ${w.note}">备注</div>
+            <div class="chip-row" style="margin-bottom:0;">
+                <span class="chip" style="font-size:12px;padding:3px 10px;" th:each="s : ${w.sets}"
+                      th:if="${s.setType != 'WARMUP'}">
+                    <span th:text="${s.exercise.nameZh + ' ' + s.weightKg + 'kg×' + s.reps}">杠铃卧推 77.5kg×10</span>
+                    <span th:if="${s.prRecord}" class="badge badge-pr" style="margin-left:4px;padding:1px 5px;font-size:10px;">🏆 新纪录</span>
+                </span>
+            </div>
+        </div>
+    </div>
+</main>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+
+<!-- 引入原版 SVG 人体肌肉矢量路径并动态渲染着色 -->
+<script th:src="@{/js/body-paths.js}"></script>
+<script th:inline="javascript">
+    (function () {
+        const figure = /*[[${user.bodyFigure}]]*/ 'male';
+        const colorMap = /*[[${muscleColorMap}]]*/ {};
+        const recoveryMap = /*[[${muscleRecoveryMap}]]*/ {};
+        const musclesList = /*[[${muscles}]]*/ [];
+        const nameMap = {};
+        musclesList.forEach(m => {
+            if (m.state === 'untrained') {
+                nameMap[m.slug] = m.nameZh + '（生理半衰期 ' + m.halfLifeHours + 'h）· 尚未录入训练数据';
+            } else {
+                nameMap[m.slug] = m.nameZh + ' · 恢复进度 ' + m.recoveryPct + '% (' + m.stateLabelZh + ')';
+            }
+        });
+
+        const INERT = new Set(['head', 'hair', 'neck', 'hands', 'feet', 'knees', 'ankles']);
+
+        function renderSide(svgId, viewData) {
+            const svg = document.getElementById(svgId);
+            if (!svg || !viewData) return;
+            svg.setAttribute('viewBox', viewData.vb);
+            svg.innerHTML = '';
+            const pathsObj = viewData.p || {};
+            const banner = document.getElementById('svg-hover-banner');
+
+            for (const [part, dList] of Object.entries(pathsObj)) {
+                const isInert = INERT.has(part);
+                const fill = isInert ? 'var(--body-inert)' : (colorMap[part] || 'var(--body-base)');
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('fill', fill);
+                g.setAttribute('stroke', 'var(--body-stroke)');
+                g.setAttribute('stroke-width', isInert ? '1' : '2');
+                if (!isInert) {
+                    g.style.cursor = 'pointer';
+                    g.style.transition = 'opacity 0.15s ease';
+                    g.addEventListener('mouseenter', () => {
+                        g.style.opacity = '0.78';
+                        if (banner && nameMap[part]) banner.textContent = '🔍 ' + nameMap[part];
+                    });
+                    g.addEventListener('mouseleave', () => {
+                        g.style.opacity = '1';
+                    });
+                }
+                dList.forEach(d => {
+                    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    p.setAttribute('d', d);
+                    g.appendChild(p);
+                });
+                svg.appendChild(g);
+            }
+        }
+
+        if (window.BODY_PATHS) {
+            const figData = window.BODY_PATHS[figure] || window.BODY_PATHS['male'];
+            renderSide('body-svg-front', figData.front);
+            renderSide('body-svg-back', figData.back);
+        }
+    })();
+</script>
+</body>
+</html>

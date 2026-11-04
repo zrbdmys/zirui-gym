@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('AI 智能计划')}"></head>
+<body th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+
+<header th:replace="~{fragments :: topbar('/ai-plan')}"></header>
+<div th:replace="~{fragments :: toast}"></div>
+
+<style>
+  .ai-wizard-wrap {
+    max-width: 680px;
+    margin: 20px auto 32px;
+    padding: 0 16px;
+  }
+  .ai-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    padding: 14px 20px;
+    background: var(--surface);
+    border: 1px solid var(--sep);
+    border-radius: var(--r-xl);
+    box-shadow: var(--shadow);
+  }
+  .ai-step-panel {
+    display: none;
+    animation: fadeInStep 0.2s ease;
+  }
+  .ai-step-panel.active {
+    display: block;
+  }
+  @keyframes fadeInStep {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .ai-step-title {
+    font-size: 26px;
+    font-weight: 900;
+    margin-bottom: 18px;
+    letter-spacing: -0.3px;
+    color: var(--label);
+  }
+  .ai-choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .ai-big-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 26px;
+    background: var(--surface);
+    border: 2px solid var(--sep);
+    border-radius: 18px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    box-shadow: var(--shadow);
+    user-select: none;
+  }
+  .ai-big-card:hover {
+    border-color: var(--acc);
+    transform: translateY(-1px);
+  }
+  .ai-big-card.selected {
+    border-color: var(--acc);
+    background: var(--acc-soft);
+  }
+  .ai-big-card-left {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .ai-big-icon {
+    font-size: 38px;
+    line-height: 1;
+    width: 48px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .ai-big-label {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--label);
+  }
+  .ai-big-check {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid var(--sep);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 900;
+    color: transparent;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+  }
+  .ai-big-card.selected .ai-big-check {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #fff;
+  }
+  .ai-skip-btn {
+    width: 100%;
+    padding: 18px;
+    border-radius: 16px;
+    border: 2px solid var(--label);
+    background: var(--surface);
+    color: var(--label-2);
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+    margin-bottom: 18px;
+  }
+  .ai-skip-btn:hover {
+    border-color: var(--acc);
+    color: var(--acc);
+    background: var(--acc-soft);
+  }
+  /* 第 4 步：动作选择网格 */
+  .ai-ex-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 600px) {
+    .ai-ex-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .ai-ex-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 2px solid var(--sep);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ai-ex-item:hover {
+    border-color: var(--acc);
+  }
+  .ai-ex-item.selected {
+    border-color: var(--acc);
+    background: var(--acc-soft);
+  }
+  .ai-ex-item.selected .ai-big-check {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #fff;
+  }
+  .ai-ex-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    object-fit: cover;
+    background: #fff;
+    border: 1px solid var(--sep);
+    flex-shrink: 0;
+  }
+  /* 第 5 步：训练计划设置（1:1 对齐参考截图） */
+  .ai-setting-card {
+    background: var(--surface);
+    border: 1px solid var(--sep);
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+  .ai-section-label {
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--label);
+  }
+  .ai-goal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 26px;
+  }
+  .ai-goal-btn {
+    padding: 18px;
+    border-radius: 14px;
+    border: 2px solid var(--sep);
+    background: var(--surface-2);
+    color: var(--label);
+    font-size: 18px;
+    font-weight: 800;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .ai-goal-btn.selected {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #fff;
+    box-shadow: 0 6px 16px var(--acc-soft);
+  }
+  .ai-days-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 26px;
+  }
+  .ai-day-circle {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 2px solid var(--sep);
+    background: var(--surface-2);
+    color: var(--label);
+    font-size: 20px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+  }
+  .ai-day-circle.selected {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #fff;
+    box-shadow: 0 6px 16px var(--acc-soft);
+  }
+  .ai-focus-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 520px) {
+    .ai-focus-grid {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  .ai-focus-pill {
+    padding: 13px 8px;
+    border-radius: 14px;
+    border: 2px solid var(--sep);
+    background: var(--surface-2);
+    color: var(--label);
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .ai-focus-pill.selected {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #fff;
+  }
+  /* 底部 5 步进度条与上一步/下一步卡片 */
+  .ai-bottom-bar {
+    background: var(--surface);
+    border: 1px solid var(--sep);
+    border-radius: 22px;
+    padding: 20px 24px;
+    box-shadow: var(--shadow);
+    margin-top: 18px;
+  }
+  .ai-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    margin-bottom: 20px;
+    padding: 0 6px;
+  }
+  .ai-stepper-line-bg {
+    position: absolute;
+    top: 18px;
+    left: 28px;
+    right: 28px;
+    height: 3px;
+    background: var(--sep);
+    z-index: 1;
+  }
+  .ai-stepper-line-fill {
+    position: absolute;
+    top: 18px;
+    left: 28px;
+    height: 3px;
+    background: var(--acc);
+    z-index: 2;
+    transition: width 0.25s ease;
+    width: 0%;
+  }
+  .ai-step-node {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .ai-step-dot {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--surface-2);
+    border: 2px solid var(--sep);
+    color: var(--label-2);
+    font-size: 15px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+  }
+  .ai-step-node.reached .ai-step-dot {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: #fff;
+  }
+  .ai-step-node-text {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--label-2);
+  }
+  .ai-step-node.reached .ai-step-node-text {
+    color: var(--label);
+  }
+  .ai-nav-btns {
+    display: flex;
+    gap: 14px;
+  }
+  .ai-btn-prev {
+    flex: 1;
+    padding: 15px;
+    border-radius: 14px;
+    border: 2px solid var(--acc);
+    background: transparent;
+    color: var(--acc);
+    font-size: 17px;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+  }
+  .ai-btn-next {
+    flex: 1;
+    padding: 15px;
+    border-radius: 14px;
+    border: 2px solid var(--acc);
+    background: var(--acc);
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: center;
+  }
+</style>
+
+<main class="ai-wizard-wrap">
+
+  <!-- 顶部标题栏 -->
+  <div class="ai-top-bar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <a th:href="@{/home}" class="btn btn-ghost btn-sm">← 返回</a>
+      <span style="font-size:20px;font-weight:900;">✨ AI 智能计划</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="badge badge-acc" th:if="${user.aiProvider == 'local' or #strings.isEmpty(user.aiApiKey)}">🧠 内置运动科学引擎</span>
+      <span class="badge badge-green" th:if="${user.aiProvider != 'local' and !#strings.isEmpty(user.aiApiKey)}">☁️ 已接入云端大模型</span>
+      <a th:href="@{/settings}" class="btn btn-soft btn-sm">⚙️ 引擎设置</a>
+    </div>
+  </div>
+
+  <form id="aiPlanForm" method="post" th:action="@{/ai-plan/save}">
+    <!-- 隐藏提交域 -->
+    <div id="hiddenInputsContainer"></div>
+    <input type="hidden" name="scene" id="inputScene" value="gym"/>
+    <input type="hidden" name="preset" id="inputPreset" value="recovery"/>
+    <input type="hidden" name="goal" id="inputGoal" value="muscle"/>
+    <input type="hidden" name="daysPerWeek" id="inputDays" value="4"/>
+    <input type="hidden" name="startNow" id="inputStartNow" value="false"/>
+
+    <!-- ==================== 第 1 步：伤痛排查 ==================== -->
+    <section class="ai-step-panel active" id="stepPanel1">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+        <h2 class="ai-step-title" style="margin-bottom:0;">有伤痛困扰吗？</h2>
+        <span class="badge badge-acc">可多选</span>
+      </div>
+
+      <div class="ai-choice-list">
+        <div class="ai-big-card injury-card" data-val="shoulder" onclick="toggleInjuryCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🤕</span>
+            <span class="ai-big-label">肩膀痛</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card injury-card" data-val="waist" onclick="toggleInjuryCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">💢</span>
+            <span class="ai-big-label">腰痛</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card injury-card" data-val="knee" onclick="toggleInjuryCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🩹</span>
+            <span class="ai-big-label">膝盖痛</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card injury-card" data-val="wrist" onclick="toggleInjuryCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🧤</span>
+            <span class="ai-big-label">手腕肘部痛</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+      </div>
+
+      <button type="button" class="ai-skip-btn" onclick="skipInjuriesAndNext()">
+        暂无伤痛，跳过此步
+      </button>
+    </section>
+
+    <!-- ==================== 第 2 步：运动场景 ==================== -->
+    <section class="ai-step-panel" id="stepPanel2">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+        <h2 class="ai-step-title" style="margin-bottom:0;">选择您的训练场景</h2>
+        <span class="badge badge-acc">单选</span>
+      </div>
+
+      <div class="ai-choice-list">
+        <div class="ai-big-card scene-card selected" data-val="gym" onclick="selectSceneCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🏋️</span>
+            <span class="ai-big-label">健身房</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card scene-card" data-val="home" onclick="selectSceneCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🏠</span>
+            <span class="ai-big-label">家庭</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card scene-card" data-val="bodyweight" onclick="selectSceneCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">💪</span>
+            <span class="ai-big-label">自重</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card scene-card" data-val="band" onclick="selectSceneCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🎗️</span>
+            <span class="ai-big-label">弹力带</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 3 步：分化预设 ==================== -->
+    <section class="ai-step-panel" id="stepPanel3">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+        <h2 class="ai-step-title" style="margin-bottom:0;">选择训练预设</h2>
+        <span class="badge badge-acc">单选</span>
+      </div>
+
+      <div class="ai-choice-list">
+        <div class="ai-big-card preset-card selected" data-val="recovery" onclick="selectPresetCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🧬</span>
+            <span class="ai-big-label">智能恢复推荐</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card preset-card" data-val="push" onclick="selectPresetCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🔥</span>
+            <span class="ai-big-label">推类胸肩三头</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card preset-card" data-val="pull" onclick="selectPresetCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🦅</span>
+            <span class="ai-big-label">拉类背部二头</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card preset-card" data-val="legs" onclick="selectPresetCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">🦵</span>
+            <span class="ai-big-label">臀腿下肢强化</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+
+        <div class="ai-big-card preset-card" data-val="full" onclick="selectPresetCard(this)">
+          <div class="ai-big-card-left">
+            <span class="ai-big-icon">⚡</span>
+            <span class="ai-big-label">全身综合塑形</span>
+          </div>
+          <div class="ai-big-check">✓</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 4 步：自选【热身动作】与【正式训练动作】 ==================== -->
+    <section class="ai-step-panel" id="stepPanel4">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;">
+        <h2 class="ai-step-title" style="margin-bottom:0;">选择热身与训练动作</h2>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="badge badge-orange" id="warmupCountBadge">热身 3 项</span>
+          <span class="badge badge-acc" id="mainCountBadge">正式 5 项</span>
+        </div>
+      </div>
+
+      <!-- 伤痛安全过滤提示条 -->
+      <div id="safetyBanner" class="card" style="padding:12px 16px;margin-bottom:14px;background:var(--acc-soft);border-color:var(--acc);display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <span id="safetyBannerText" style="font-size:13px;font-weight:700;color:var(--acc);">🛡️ 已根据所选场景与恢复状态智能预选动作</span>
+        <span class="badge badge-acc">点击缩略图预览动图</span>
+      </div>
+
+      <!-- 1. 热身与关节激活动作区块 -->
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:17px;font-weight:800;">🔥 热身与激活动作</span>
+            <span class="badge badge-orange">可自由勾选</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAllWarmups()">全选 / 清空</button>
+        </div>
+        <div id="warmupListGrid" class="ai-ex-grid"></div>
+      </div>
+
+      <!-- 2. 正式训练动作区块 -->
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:17px;font-weight:800;">🏋️ 正式训练动作</span>
+            <span class="badge badge-acc">可自由增删</span>
+          </div>
+          <div class="chip-row" id="step4MuscleChips" style="margin-bottom:0;">
+            <button type="button" class="chip active" onclick="filterStep4Main('all', this)">全部</button>
+            <button type="button" class="chip" onclick="filterStep4Main('chest', this)">胸部</button>
+            <button type="button" class="chip" onclick="filterStep4Main('back', this)">背部</button>
+            <button type="button" class="chip" onclick="filterStep4Main('shoulders', this)">肩部</button>
+            <button type="button" class="chip" onclick="filterStep4Main('arms', this)">手臂</button>
+            <button type="button" class="chip" onclick="filterStep4Main('legs', this)">臀腿</button>
+            <button type="button" class="chip" onclick="filterStep4Main('core', this)">核心</button>
+          </div>
+        </div>
+        <div id="mainListGrid" class="ai-ex-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 5 步：训练计划设置（1:1 还原截图） ==================== -->
+    <section class="ai-step-panel" id="stepPanel5">
+      <h2 class="ai-step-title">训练计划设置</h2>
+
+      <div class="ai-setting-card">
+        <!-- 1. 训练目标 -->
+        <div class="ai-section-label">
+          <span>训练目标 <span style="color:var(--red);">*</span></span>
+          <span class="badge badge-acc" id="goalSpecBadge">4 组 × 8~12 次 · 双因素递增</span>
+        </div>
+        <div class="ai-goal-grid">
+          <div class="ai-goal-btn selected" data-val="muscle" onclick="selectGoalBtn(this)">增肌</div>
+          <div class="ai-goal-btn" data-val="fatloss" onclick="selectGoalBtn(this)">减脂</div>
+        </div>
+
+        <!-- 2. 每周训练天数 -->
+        <div class="ai-section-label">
+          <span>每周训练天数</span>
+          <span class="badge badge-acc" id="daysSpecBadge">每周 4 练</span>
+        </div>
+        <div class="ai-days-row">
+          <div class="ai-day-circle" data-val="3" onclick="selectDayCircle(this)">3</div>
+          <div class="ai-day-circle selected" data-val="4" onclick="selectDayCircle(this)">4</div>
+          <div class="ai-day-circle" data-val="5" onclick="selectDayCircle(this)">5</div>
+          <div class="ai-day-circle" data-val="6" onclick="selectDayCircle(this)">6</div>
+          <div class="ai-day-circle" data-val="7" onclick="selectDayCircle(this)">7</div>
+        </div>
+
+        <!-- 3. 重点训练部位 -->
+        <div class="ai-section-label">
+          <span>重点训练部位</span>
+          <span class="badge badge-green">可多选强化</span>
+        </div>
+        <div class="ai-focus-grid">
+          <div class="ai-focus-pill" data-val="chest" onclick="toggleFocusPill(this)">胸部</div>
+          <div class="ai-focus-pill" data-val="back" onclick="toggleFocusPill(this)">背部</div>
+          <div class="ai-focus-pill" data-val="shoulders" onclick="toggleFocusPill(this)">肩部</div>
+          <div class="ai-focus-pill" data-val="arms" onclick="toggleFocusPill(this)">手臂</div>
+          <div class="ai-focus-pill" data-val="legs" onclick="toggleFocusPill(this)">腿部</div>
+          <div class="ai-focus-pill" data-val="glutes" onclick="toggleFocusPill(this)">臀部</div>
+          <div class="ai-focus-pill" data-val="core" onclick="toggleFocusPill(this)">核心</div>
+        </div>
+
+        <!-- 4. 生成计划名称与立即开练选项 -->
+        <div style="border-top:1px solid var(--sep);padding-top:18px;display:grid;grid-template-columns:1fr auto;gap:14px;align-items:end;">
+          <div>
+            <label style="font-size:14px;font-weight:800;color:var(--label);display:block;margin-bottom:6px;">计划名称</label>
+            <input type="text" name="customPlanName" id="customPlanNameInput" class="form-control" placeholder="AI 增肌强化 · 智能恢复推荐" style="font-weight:700;"/>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:0;height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--sep);background:var(--surface-2);cursor:pointer;white-space:nowrap;">
+            <input type="checkbox" id="chkStartNow" style="width:18px;height:18px;accent-color:var(--acc);" onchange="document.getElementById('inputStartNow').value = this.checked ? 'true' : 'false'"/>
+            <span style="font-size:14px;font-weight:700;color:var(--label);">生成后直接开练</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 第 6 阶段（计划生成完成）：计划成果卡 + AI 私教实时对话窗口 ==================== -->
+    <section class="ai-step-panel" id="stepPanel6">
+      <!-- 1. 已生成的计划成果摘要卡片 -->
+      <div class="card" style="margin-bottom:16px;border:2px solid var(--acc);background:var(--surface);">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--sep);padding-bottom:12px;margin-bottom:12px;">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="badge badge-green">✅ 计划已生成并保存</span>
+              <span class="badge badge-acc" id="donePlanDayBadge">每周 4 练</span>
+            </div>
+            <h2 id="donePlanTitle" style="font-size:21px;font-weight:900;margin:6px 0 0 0;color:var(--label);">AI 增肌强化 · 智能恢复推荐</h2>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a id="doneStartWorkoutBtn" href="/workout" class="btn btn-primary btn-sm">🏋️ 立即开练</a>
+            <a href="/routines" class="btn btn-soft btn-sm">📋 查看计划库</a>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="goToStep(1)">🔄 重新定制</button>
+          </div>
+        </div>
+        <div id="donePlanExercisesBox" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+
+      <!-- 2. AI 私教实时多轮对话窗口 -->
+      <div class="card" style="padding:0;overflow:hidden;border:1px solid var(--sep);display:flex;flex-direction:column;">
+        <!-- 对话窗顶部状态栏 -->
+        <div style="padding:14px 18px;background:var(--surface-2);border-bottom:1px solid var(--sep);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:36px;height:36px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;">🤖</div>
+            <div>
+              <div style="font-size:16px;font-weight:800;color:var(--label);">AI 专属私教在线答疑</div>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+                <span id="chatEngineStatusBadge" class="badge badge-green" style="font-size:11px;">🟢 已接入云端大模型</span>
+              </div>
+            </div>
+          </div>
+          <a th:href="@{/settings}" class="btn btn-soft btn-sm">⚙️ 接口设置</a>
+        </div>
+
+        <!-- 消息滚动列表 -->
+        <div id="aiChatMessageList" style="padding:18px;max-height:390px;min-height:250px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;background:var(--bg);">
+        </div>
+
+        <!-- 快捷提问胶囊栏 -->
+        <div style="padding:10px 16px;background:var(--surface);border-top:1px solid var(--sep);display:flex;gap:8px;overflow-x:auto;white-space:nowrap;">
+          <button type="button" class="chip" onclick="sendQuickCoachQuestion('为什么要安排这几个热身动作？需要注意什么？')">🔥 热身动作解析</button>
+          <button type="button" class="chip" onclick="sendQuickCoachQuestion('结合我的伤痛情况，做这套计划时有哪些保护细节？')">🛡️ 伤痛保护细节</button>
+          <button type="button" class="chip" onclick="sendQuickCoachQuestion('如果健身房器械排队，这套计划里的主项可以用什么动作平替？')">🔄 器械占用平替</button>
+          <button type="button" class="chip" onclick="sendQuickCoachQuestion('配合这套训练计划，训练前后的饮食怎么搭配效果最好？')">🍱 练前练后饮食</button>
+        </div>
+
+        <!-- 底部消息输入栏 -->
+        <div style="padding:12px 16px;background:var(--surface-2);border-top:1px solid var(--sep);display:flex;gap:10px;align-items:center;">
+          <input type="text" id="aiChatInput" class="form-control" style="flex:1;background:var(--surface);"
+                 placeholder="向 AI 私教提问（例如：深蹲总是腰酸怎么调整？第一组该用多大重量？）"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();sendCoachChatMessage();}"/>
+          <button type="button" id="btnSendChat" class="btn btn-primary" style="height:40px;padding:0 20px;flex-shrink:0;" onclick="sendCoachChatMessage()">发送</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 底部 5 步进度条与导航按钮 ==================== -->
+    <div class="ai-bottom-bar" id="wizardBottomBar">
+      <div class="ai-stepper">
+        <div class="ai-stepper-line-bg"></div>
+        <div class="ai-stepper-line-fill" id="stepperLineFill"></div>
+
+        <div class="ai-step-node reached" data-step="1" onclick="jumpToStep(1)">
+          <div class="ai-step-dot">1</div>
+          <span class="ai-step-node-text">伤痛</span>
+        </div>
+        <div class="ai-step-node" data-step="2" onclick="jumpToStep(2)">
+          <div class="ai-step-dot">2</div>
+          <span class="ai-step-node-text">场景</span>
+        </div>
+        <div class="ai-step-node" data-step="3" onclick="jumpToStep(3)">
+          <div class="ai-step-dot">3</div>
+          <span class="ai-step-node-text">预设</span>
+        </div>
+        <div class="ai-step-node" data-step="4" onclick="jumpToStep(4)">
+          <div class="ai-step-dot">4</div>
+          <span class="ai-step-node-text">动作</span>
+        </div>
+        <div class="ai-step-node" data-step="5" onclick="jumpToStep(5)">
+          <div class="ai-step-dot">5</div>
+          <span class="ai-step-node-text">设置</span>
+        </div>
+      </div>
+
+      <div class="ai-nav-btns">
+        <button type="button" class="ai-btn-prev" id="btnPrevStep" style="display:none;" onclick="prevStep()">上一步</button>
+        <button type="button" class="ai-btn-next" id="btnNextStep" onclick="nextStep()">下一步</button>
+        <button type="button" class="ai-btn-next" id="btnSubmitPlan" style="display:none;" onclick="submitAndOpenAiChat()">生成计划</button>
+      </div>
+    </div>
+  </form>
+
+</main>
+
+<!-- 动作高清连贯动图预览弹窗 -->
+<div id="aiVideoModal" class="modal-backdrop" onclick="if(event.target===this) closeAiVideo()">
+  <div class="modal-card" style="max-width:440px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 id="aiModalTitle" style="font-size:18px;font-weight:800;">动作演示</h3>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeAiVideo()">✕ 关闭</button>
+    </div>
+    <div style="border-radius:14px;overflow:hidden;background:#000;border:1px solid var(--sep);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;">
+      <video id="aiModalVideo" controls autoplay loop muted playsinline style="width:100%;height:100%;object-fit:contain;"></video>
+    </div>
+  </div>
+</div>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+
+<script>
+  let currentStep = 1;
+  let selectedInjuries = new Set();
+  let selectedScene = 'gym';
+  let selectedPreset = 'recovery';
+  let selectedGoal = 'muscle';
+  let selectedDays = 4;
+  let selectedFocusParts = new Set();
+
+  let warmupCandidates = [];
+  let mainCandidates = [];
+  let selectedWarmupIds = new Set();
+  let selectedMainIds = new Set();
+  let currentMainFilter = 'all';
+
+  const PRESET_LABELS = {
+    recovery: '智能恢复推荐',
+    push: '推类胸肩三头',
+    pull: '拉类背部二头',
+    legs: '臀腿下肢强化',
+    full: '全身综合塑形'
+  };
+  const FOCUS_LABELS = {
+    chest: '胸部', back: '背部', shoulders: '肩部',
+    arms: '手臂', legs: '腿部', glutes: '臀部', core: '核心'
+  };
+
+  function toggleInjuryCard(el) {
+    const val = el.getAttribute('data-val');
+    if (selectedInjuries.has(val)) {
+      selectedInjuries.delete(val);
+      el.classList.remove('selected');
+    } else {
+      selectedInjuries.add(val);
+      el.classList.add('selected');
+    }
+  }
+
+  function skipInjuriesAndNext() {
+    selectedInjuries.clear();
+    document.querySelectorAll('.injury-card').forEach(c => c.classList.remove('selected'));
+    goToStep(2);
+  }
+
+  function selectSceneCard(el) {
+    document.querySelectorAll('.scene-card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedScene = el.getAttribute('data-val');
+    document.getElementById('inputScene').value = selectedScene;
+  }
+
+  function selectPresetCard(el) {
+    document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedPreset = el.getAttribute('data-val');
+    document.getElementById('inputPreset').value = selectedPreset;
+    updateSuggestedPlanName();
+  }
+
+  function selectGoalBtn(el) {
+    document.querySelectorAll('.ai-goal-btn').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedGoal = el.getAttribute('data-val');
+    document.getElementById('inputGoal').value = selectedGoal;
+    document.getElementById('goalSpecBadge').textContent = selectedGoal === 'fatloss'
+      ? '4 组 × 12~15 次 · 线性递增'
+      : '4 组 × 8~12 次 · 双因素递增';
+    updateSuggestedPlanName();
+  }
+
+  function selectDayCircle(el) {
+    document.querySelectorAll('.ai-day-circle').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedDays = parseInt(el.getAttribute('data-val'), 10);
+    document.getElementById('inputDays').value = selectedDays;
+    document.getElementById('daysSpecBadge').textContent = '每周 ' + selectedDays + ' 练';
+  }
+
+  function toggleFocusPill(el) {
+    const val = el.getAttribute('data-val');
+    if (selectedFocusParts.has(val)) {
+      selectedFocusParts.delete(val);
+      el.classList.remove('selected');
+    } else {
+      selectedFocusParts.add(val);
+      el.classList.add('selected');
+    }
+    updateSuggestedPlanName();
+  }
+
+  function updateSuggestedPlanName() {
+    const goalZh = selectedGoal === 'fatloss' ? '减脂塑形' : '增肌强化';
+    let focusText = '';
+    if (selectedFocusParts.size > 0) {
+      focusText = Array.from(selectedFocusParts).map(k => FOCUS_LABELS[k] || k).join('') + '专项';
+    } else {
+      focusText = PRESET_LABELS[selectedPreset] || '全身综合';
+    }
+    const nameInput = document.getElementById('customPlanNameInput');
+    nameInput.placeholder = 'AI ' + goalZh + ' · ' + focusText;
+  }
+
+  function nextStep() {
+    if (currentStep < 5) {
+      goToStep(currentStep + 1);
+    }
+  }
+
+  function prevStep() {
+    if (currentStep > 1) {
+      goToStep(currentStep - 1);
+    }
+  }
+
+  function jumpToStep(step) {
+    goToStep(step);
+  }
+
+  function goToStep(step) {
+    currentStep = step;
+    for (let i = 1; i <= 6; i++) {
+      const panel = document.getElementById('stepPanel' + i);
+      if (panel) panel.classList.toggle('active', i === currentStep);
+    }
+
+    const bottomBar = document.getElementById('wizardBottomBar');
+    if (bottomBar) {
+      bottomBar.style.display = currentStep === 6 ? 'none' : 'block';
+    }
+
+    if (currentStep <= 5) {
+      // 更新底部进度点与连接线
+      document.querySelectorAll('.ai-step-node').forEach(node => {
+        const s = parseInt(node.getAttribute('data-step'), 10);
+        node.classList.toggle('reached', s <= currentStep);
+      });
+      const pct = ((currentStep - 1) / 4) * 88;
+      document.getElementById('stepperLineFill').style.width = pct + '%';
+
+      // 更新按钮显隐
+      document.getElementById('btnPrevStep').style.display = currentStep === 1 ? 'none' : 'block';
+      document.getElementById('btnNextStep').style.display = currentStep < 5 ? 'block' : 'none';
+      document.getElementById('btnSubmitPlan').style.display = currentStep === 5 ? 'block' : 'none';
+    }
+
+    if (currentStep === 4) {
+      loadStep4Recommendations();
+    }
+    if (currentStep === 5) {
+      updateSuggestedPlanName();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function loadStep4Recommendations() {
+    const params = new URLSearchParams();
+    selectedInjuries.forEach(i => params.append('injuries', i));
+    params.set('scene', selectedScene);
+    params.set('preset', selectedPreset);
+
+    try {
+      const res = await fetch('/api/ai-plan/recommend?' + params.toString());
+      const data = await res.json();
+      warmupCandidates = data.warmupExercises || [];
+      mainCandidates = data.mainExercises || [];
+
+      selectedWarmupIds.clear();
+      warmupCandidates.forEach(w => {
+        if (w.preselected) selectedWarmupIds.add(w.id);
+      });
+
+      selectedMainIds.clear();
+      mainCandidates.forEach(m => {
+        if (m.preselected) selectedMainIds.add(m.id);
+      });
+
+      if (data.safetyTips && data.safetyTips.length > 0) {
+        document.getElementById('safetyBannerText').textContent = '🛡️ ' + data.safetyTips[0];
+      }
+
+      renderWarmupGrid();
+      renderMainGrid();
+      updateStep4Badges();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  function renderWarmupGrid() {
+    const grid = document.getElementById('warmupListGrid');
+    grid.innerHTML = warmupCandidates.map(w => {
+      const checked = selectedWarmupIds.has(w.id);
+      return `
+        <div class="ai-ex-item ${checked ? 'selected' : ''}" onclick="toggleWarmupItem('${w.id}')">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+            <img src="${w.stillUrl}" class="ai-ex-thumb" alt="${w.nameZh}"
+                 onclick="event.stopPropagation(); previewAiVideo('${w.nameZh}', '${w.clipUrl}')" title="点击预览动图"/>
+            <div style="min-width:0;">
+              <div style="font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${w.nameZh}</div>
+              <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
+                <span class="badge badge-orange">${w.recommendTag}</span>
+                <span class="badge badge-acc">${w.primaryMuscleZh}</span>
+              </div>
+            </div>
+          </div>
+          <div class="ai-big-check" style="width:24px;height:24px;font-size:13px;">✓</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function matchesMainFilter(primaryMuscle, filter) {
+    if (filter === 'all') return true;
+    const map = {
+      chest: ['chest'],
+      back: ['upper-back', 'lats', 'trapezius', 'lower-back'],
+      shoulders: ['deltoids'],
+      arms: ['biceps', 'triceps', 'forearm'],
+      legs: ['quadriceps', 'hamstring', 'gluteal', 'calves', 'adductors'],
+      core: ['abs', 'obliques', 'lower-back']
+    };
+    return (map[filter] || []).includes(primaryMuscle);
+  }
+
+  function filterStep4Main(filter, btnEl) {
+    currentMainFilter = filter;
+    document.querySelectorAll('#step4MuscleChips .chip').forEach(c => c.classList.remove('active'));
+    btnEl.classList.add('active');
+    renderMainGrid();
+  }
+
+  function renderMainGrid() {
+    const grid = document.getElementById('mainListGrid');
+    const list = mainCandidates.filter(m => matchesMainFilter(m.primaryMuscle, currentMainFilter));
+    grid.innerHTML = list.map(m => {
+      const checked = selectedMainIds.has(m.id);
+      return `
+        <div class="ai-ex-item ${checked ? 'selected' : ''}" onclick="toggleMainItem('${m.id}')">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+            <img src="${m.stillUrl}" class="ai-ex-thumb" alt="${m.nameZh}"
+                 onclick="event.stopPropagation(); previewAiVideo('${m.nameZh}', '${m.clipUrl}')" title="点击预览动图"/>
+            <div style="min-width:0;">
+              <div style="font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.nameZh}</div>
+              <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
+                <span class="badge badge-acc">${m.primaryMuscleZh}</span>
+                <span class="badge badge-green">${m.equipmentZh}</span>
+              </div>
+            </div>
+          </div>
+          <div class="ai-big-check" style="width:24px;height:24px;font-size:13px;">✓</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function toggleWarmupItem(id) {
+    if (selectedWarmupIds.has(id)) {
+      selectedWarmupIds.delete(id);
+    } else {
+      selectedWarmupIds.add(id);
+    }
+    renderWarmupGrid();
+    updateStep4Badges();
+  }
+
+  function toggleAllWarmups() {
+    if (selectedWarmupIds.size > 0) {
+      selectedWarmupIds.clear();
+    } else {
+      warmupCandidates.forEach(w => selectedWarmupIds.add(w.id));
+    }
+    renderWarmupGrid();
+    updateStep4Badges();
+  }
+
+  function toggleMainItem(id) {
+    if (selectedMainIds.has(id)) {
+      selectedMainIds.delete(id);
+    } else {
+      selectedMainIds.add(id);
+    }
+    renderMainGrid();
+    updateStep4Badges();
+  }
+
+  function updateStep4Badges() {
+    document.getElementById('warmupCountBadge').textContent = '热身 ' + selectedWarmupIds.size + ' 项';
+    document.getElementById('mainCountBadge').textContent = '正式 ' + selectedMainIds.size + ' 项';
+  }
+
+  function previewAiVideo(name, clipUrl) {
+    document.getElementById('aiModalTitle').textContent = name;
+    const v = document.getElementById('aiModalVideo');
+    v.src = clipUrl;
+    document.getElementById('aiVideoModal').classList.add('open');
+    v.play().catch(() => {});
+  }
+
+  function closeAiVideo() {
+    const v = document.getElementById('aiModalVideo');
+    v.pause();
+    v.src = '';
+    document.getElementById('aiVideoModal').classList.remove('open');
+  }
+
+  function prepareSubmitForm() {
+    const container = document.getElementById('hiddenInputsContainer');
+    let html = '';
+    selectedInjuries.forEach(inj => {
+      html += `<input type="hidden" name="injuries" value="${inj}"/>`;
+    });
+    selectedWarmupIds.forEach(wid => {
+      html += `<input type="hidden" name="warmupIds" value="${wid}"/>`;
+    });
+    selectedMainIds.forEach(mid => {
+      html += `<input type="hidden" name="mainIds" value="${mid}"/>`;
+    });
+    selectedFocusParts.forEach(fp => {
+      html += `<input type="hidden" name="focusParts" value="${fp}"/>`;
+    });
+    container.innerHTML = html;
+  }
+
+  let currentPlanContext = '';
+  let chatHistory = [];
+
+  async function submitAndOpenAiChat() {
+    // 如果勾选了“生成后直接开练”，则直接走表单提交跳转训练台
+    if (document.getElementById('chkStartNow').checked) {
+      prepareSubmitForm();
+      document.getElementById('aiPlanForm').submit();
+      return;
+    }
+
+    const btn = document.getElementById('btnSubmitPlan');
+    btn.disabled = true;
+    btn.textContent = '⏳ 正在生成计划并连接私教...';
+
+    const params = new URLSearchParams();
+    selectedInjuries.forEach(inj => params.append('injuries', inj));
+    params.set('scene', selectedScene);
+    params.set('preset', selectedPreset);
+    selectedWarmupIds.forEach(wid => params.append('warmupIds', wid));
+    selectedMainIds.forEach(mid => params.append('mainIds', mid));
+    params.set('goal', selectedGoal);
+    params.set('daysPerWeek', String(selectedDays));
+    selectedFocusParts.forEach(fp => params.append('focusParts', fp));
+    const customName = document.getElementById('customPlanNameInput').value.trim();
+    if (customName) params.set('customPlanName', customName);
+
+    try {
+      const resp = await fetch('/api/ai-plan/create-json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString()
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        currentPlanContext = data.planContext || '';
+        chatHistory = [];
+
+        document.getElementById('donePlanTitle').textContent = data.routineName || 'AI 智能训练计划';
+        document.getElementById('donePlanDayBadge').textContent = data.dayLabel || ('每周 ' + selectedDays + ' 练');
+        document.getElementById('doneStartWorkoutBtn').href = '/workout?routineId=' + data.routineId;
+
+        const exBox = document.getElementById('donePlanExercisesBox');
+        const warmups = (data.warmupNames || []).map(n => `<span class="badge badge-orange">🔥 热身：${n}</span>`);
+        const mains = (data.mainNames || []).map(n => `<span class="badge badge-acc">🏋️ ${n}</span>`);
+        exBox.innerHTML = warmups.concat(mains).join('');
+
+        updateChatEngineBadge(data.cloudEnabled);
+
+        // 清空并写入第一条私教欢迎与计划诊断气泡
+        const listEl = document.getElementById('aiChatMessageList');
+        listEl.innerHTML = '';
+        const welcomeNote = (data.coachNote || '您的专属智能计划已生成！') + '\n\n💬 您现在可以随时向我提问（例如动作发力细节、伤痛规避、重量选择或饮食搭配），我会结合这套计划为您一对一解答！';
+        appendChatBubble('assistant', welcomeNote);
+        chatHistory.push({ role: 'assistant', content: welcomeNote });
+
+        goToStep(6);
+      }
+    } catch (e) {
+      console.error(e);
+      prepareSubmitForm();
+      document.getElementById('aiPlanForm').submit();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '生成计划';
+    }
+  }
+
+  function updateChatEngineBadge(cloudEnabled) {
+    const badge = document.getElementById('chatEngineStatusBadge');
+    if (cloudEnabled) {
+      badge.className = 'badge badge-green';
+      badge.textContent = '🟢 已接入云端大模型';
+    } else {
+      badge.className = 'badge badge-acc';
+      badge.textContent = '🧠 内置运动科学专家引擎';
+    }
+  }
+
+  function appendChatBubble(role, text) {
+    const listEl = document.getElementById('aiChatMessageList');
+    const row = document.createElement('div');
+    const isUser = role === 'user';
+    row.style.display = 'flex';
+    row.style.justifyContent = isUser ? 'flex-end' : 'flex-start';
+
+    const bubble = document.createElement('div');
+    bubble.style.maxWidth = '85%';
+    bubble.style.padding = '12px 15px';
+    bubble.style.borderRadius = isUser ? '16px 16px 4px 16px' : '16px 16px 16px 4px';
+    bubble.style.fontSize = '14px';
+    bubble.style.lineHeight = '1.6';
+    bubble.style.whiteSpace = 'pre-wrap';
+    bubble.style.wordBreak = 'break-word';
+
+    if (isUser) {
+      bubble.style.background = 'var(--acc)';
+      bubble.style.color = '#fff';
+      bubble.style.fontWeight = '600';
+      bubble.textContent = text;
+    } else {
+      bubble.style.background = 'var(--surface)';
+      bubble.style.color = 'var(--label)';
+      bubble.style.border = '1px solid var(--sep)';
+      const tag = document.createElement('div');
+      tag.style.fontSize = '11px';
+      tag.style.fontWeight = '800';
+      tag.style.color = 'var(--acc)';
+      tag.style.marginBottom = '4px';
+      tag.textContent = '🤖 AI 私教';
+      bubble.appendChild(tag);
+      const body = document.createElement('div');
+      body.textContent = text;
+      bubble.appendChild(body);
+    }
+
+    row.appendChild(bubble);
+    listEl.appendChild(row);
+    listEl.scrollTop = listEl.scrollHeight;
+    return bubble;
+  }
+
+  function sendQuickCoachQuestion(q) {
+    const input = document.getElementById('aiChatInput');
+    input.value = q;
+    sendCoachChatMessage();
+  }
+
+  async function sendCoachChatMessage() {
+    const input = document.getElementById('aiChatInput');
+    const btn = document.getElementById('btnSendChat');
+    const msg = input.value.trim();
+    if (!msg) return;
+
+    input.value = '';
+    appendChatBubble('user', msg);
+    btn.disabled = true;
+    btn.textContent = '思考中...';
+
+    const loadingBubble = appendChatBubble('assistant', '⏳ 正在结合您的训练计划思考解答...');
+
+    try {
+      const resp = await fetch('/api/ai-coach/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planContext: currentPlanContext,
+          message: msg,
+          history: chatHistory
+        })
+      });
+      const data = await resp.json();
+      loadingBubble.parentElement.remove();
+
+      const replyText = data.reply || '抱歉，刚才信号开小差了，请再问一次。';
+      appendChatBubble('assistant', replyText);
+
+      chatHistory.push({ role: 'user', content: msg });
+      chatHistory.push({ role: 'assistant', content: replyText });
+    } catch (e) {
+      loadingBubble.parentElement.remove();
+      appendChatBubble('assistant', '⚠️ 网络请求异常，请稍后重试。');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '发送';
+      input.focus();
+    }
+  }
+
+  // 页面加载时预拉取一次默认推荐
+  window.addEventListener('DOMContentLoaded', () => {
+    loadStep4Recommendations();
+    updateSuggestedPlanName();
+  });
+</script>
+</body>
+</html>

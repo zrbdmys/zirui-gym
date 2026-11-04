@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('账号登录与切换')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/login')}"></header>
+
+<main class="container" style="max-width:480px;margin-top:24px;">
+    <div th:if="${errorMsg != null}" class="toast-banner" style="background:var(--red);color:#fff;">
+        <span th:text="${errorMsg}">错误提示</span>
+    </div>
+
+    <div class="card">
+        <div class="card-title" style="margin-bottom:16px;">
+            <span>👤 切换或注册训练账号</span>
+            <span class="badge badge-hold" th:text="'当前：' + ${user.displayName}">当前：力量训练者</span>
+        </div>
+
+        <form th:action="@{/login}" method="post" id="auth-form" style="display:flex;flex-direction:column;gap:14px;">
+            <div>
+                <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;">用户名</label>
+                <input type="text" id="login-username" name="username" class="input" style="width:100%;" placeholder="请输入您的用户名" required>
+            </div>
+            <div>
+                <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;">密码</label>
+                <input type="password" id="login-password" name="password" class="input" style="width:100%;" placeholder="请输入密码">
+            </div>
+            <div id="nick-row" style="display:none;">
+                <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;">显示昵称（选填）</label>
+                <input type="text" name="displayName" class="input" style="width:100%;" placeholder="例如：子瑞 · 增肌期">
+            </div>
+
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" name="registerMode" value="true"
+                       onchange="document.getElementById('nick-row').style.display = this.checked ? 'block' : 'none'">
+                <span>创建新账号（首次使用请勾选）</span>
+            </label>
+
+            <div style="display:flex;gap:10px;margin-top:6px;">
+                <button type="submit" class="btn btn-primary" style="flex:1;">登录 / 创建账号</button>
+                <a th:href="@{/home}" class="btn btn-soft" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">
+                    🏠 暂不登录，直接进入
+                </a>
+            </div>
+        </form>
+    </div>
+</main>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+</body>
+</html>

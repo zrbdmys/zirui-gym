@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('力量与体重统计')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/stats')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments :: toast}"></div>
+
+    <!-- 1. 动作 1RM 极限力量增长走势图 -->
+    <div class="card">
+        <div class="card-title" style="flex-wrap:wrap;gap:10px;">
+            <span>📈 动作单次极限力量增长曲线</span>
+            <form th:action="@{/stats}" method="get" style="display:flex;gap:8px;align-items:center;">
+                <label style="font-size:12px;color:var(--label-2);">切换查看动作：</label>
+                <select name="exId" class="select" onchange="this.form.submit()">
+                    <option th:each="ex : ${allExercises}"
+                            th:value="${ex.id}"
+                            th:selected="${ex.id == selectedEx.id}"
+                            th:text="${ex.nameZh + (best1RmMap.containsKey(ex.id) ? ' (最高 ' + best1RmMap.get(ex.id) + 'kg)' : '')}">
+                        杠铃卧推
+                    </option>
+                </select>
+            </form>
+        </div>
+
+        <!-- 纯本地 SVG 折线趋势图容器 -->
+        <div style="background:var(--surface-2);border-radius:var(--r);padding:16px;margin-bottom:12px;">
+            <svg id="onerm-chart-svg" viewBox="0 0 640 200" style="width:100%;height:195px;overflow:visible;"></svg>
+        </div>
+
+        <!-- 历史最佳组明细表 -->
+        <table class="table-clean" th:if="${!oneRmSeries.isEmpty()}">
+            <thead>
+            <tr>
+                <th>训练日期</th>
+                <th>当日最佳正式组</th>
+                <th>估算极限重量</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="pt : ${oneRmSeries}">
+                <td th:text="${pt.dateLabel}">10-25</td>
+                <td style="font-weight:600;" th:text="${pt.weightKg + ' kg × ' + pt.reps + ' 次'}">77.5 kg × 10 次</td>
+                <td><span class="badge badge-up" th:text="${pt.est1Rm + ' kg'}">103.3 kg</span></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 2. 身体体重与体脂趋势管理 -->
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-title">
+                <span>⚖️ 体重变化趋势图</span>
+                <span class="badge badge-hold" th:text="'共 ' + ${bodyMetricsAsc.size()} + ' 次测量'">0 次测量</span>
+            </div>
+            <div style="background:var(--surface-2);border-radius:var(--r);padding:16px;margin-bottom:14px;">
+                <svg id="bw-chart-svg" viewBox="0 0 640 200" style="width:100%;height:195px;overflow:visible;"></svg>
+            </div>
+
+            <!-- 录入今日体重表单 -->
+            <form th:action="@{/stats/body}" method="post"
+                  style="display:grid;grid-template-columns:1fr 1fr 1.5fr auto;gap:8px;align-items:end;">
+                <div>
+                    <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">当前体重</label>
+                    <input type="number" step="0.1" name="weightKg" class="input" style="width:100%;" placeholder="例如：70.0" required>
+                </div>
+                <div>
+                    <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">体脂比例</label>
+                    <input type="number" step="0.1" name="bodyFatPct" class="input" style="width:100%;" placeholder="选填">
+                </div>
+                <div>
+                    <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">测量备注</label>
+                    <input type="text" name="note" class="input" style="width:100%;" placeholder="例如：晨起空腹">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:37px;">+ 记录</button>
+            </form>
+        </div>
+
+        <!-- 身体测量历史表 -->
+        <div class="card" style="max-height:430px;overflow-y:auto;">
+            <div class="card-title">
+                <span>📋 身体测量历史明细</span>
+            </div>
+            <div th:if="${bodyMetricsDesc.isEmpty()}" style="color:var(--label-2);font-size:14px;text-align:center;padding:64px 16px;">
+                暂无身体测量记录，在左侧录入体重后将在此显示历史明细。
+            </div>
+            <table class="table-clean" th:if="${!bodyMetricsDesc.isEmpty()}">
+                <thead>
+                <tr>
+                    <th>日期</th>
+                    <th>体重</th>
+                    <th>体脂率</th>
+                    <th>备注</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="bm : ${bodyMetricsDesc}">
+                    <td th:text="${bm.recordedDate}">2026-11-03</td>
+                    <td style="font-weight:700;color:var(--acc);" th:text="${bm.weightKg + ' kg'}">73.6 kg</td>
+                    <td th:text="${bm.bodyFatPct != null ? bm.bodyFatPct + '%' : '-'}">14.5%</td>
+                    <td style="font-size:12px;color:var(--label-2);" th:text="${bm.note}">晨起空腹</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+
+<!-- 纯原生 SVG 折线图绘制脚本（100% 离线零外部依赖） -->
+<script th:inline="javascript">
+    (function () {
+        const oneRmPoints = /*[[${oneRmSeries}]]*/ [];
+        const bwList = /*[[${bodyMetricsAsc}]]*/ [];
+
+        function drawLineChart(svgId, labels, values, unit, emptyText) {
+            const svg = document.getElementById(svgId);
+            if (!svg) return;
+            const W = svg.clientWidth || 600;
+            const H = 195;
+            svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+            if (!values || values.length === 0) {
+                svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" dominant-baseline="middle" text-anchor="middle" fill="var(--label-2)" style="font-size:14px;">${emptyText}</text>`;
+                return;
+            }
+            const padL = 46, padR = 24, padT = 24, padB = 30;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+
+            const minV = Math.min(...values) * 0.96;
+            const maxV = Math.max(...values) * 1.04 || 100;
+            const span = Math.max(1, maxV - minV);
+
+            const coords = values.map((v, i) => {
+                const x = values.length === 1 ? padL + plotW / 2 : padL + (i / (values.length - 1)) * plotW;
+                const y = padT + plotH - ((v - minV) / span) * plotH;
+                return {x, y, v, label: labels[i]};
+            });
+
+            const polyPoints = coords.map(c => `${c.x},${c.y}`).join(' ');
+            const areaPoints = `${coords[0].x},${padT + plotH} ` + polyPoints + ` ${coords[coords.length - 1].x},${padT + plotH}`;
+
+            let html = `
+                <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--sep)" stroke-width="1"/>
+                <polygon points="${areaPoints}" fill="var(--acc-soft)"/>
+                <polyline points="${polyPoints}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            `;
+
+            coords.forEach(c => {
+                html += `
+                    <circle cx="${c.x}" cy="${c.y}" r="5" fill="var(--acc)" stroke="var(--surface)" stroke-width="2"/>
+                    <text x="${c.x}" y="${c.y - 10}" text-anchor="middle" fill="var(--label)" font-size="11" font-weight="700">${c.v}${unit}</text>
+                    <text x="${c.x}" y="${H - 8}" text-anchor="middle" fill="var(--label-2)" font-size="11">${c.label}</text>
+                `;
+            });
+            svg.innerHTML = html;
+        }
+
+        drawLineChart(
+            'onerm-chart-svg',
+            oneRmPoints.map(p => p.dateLabel),
+            oneRmPoints.map(p => p.est1Rm),
+            'kg',
+            '该动作暂无历史打卡数据，去训练打卡台记录一组吧！'
+        );
+
+        drawLineChart(
+            'bw-chart-svg',
+            bwList.map(b => String(b.recordedDate).slice(5)),
+            bwList.map(b => b.weightKg),
+            'kg',
+            '暂无体重测量记录，在下方录入今日体重即可生成趋势图！'
+        );
+    })();
+</script>
+</body>
+</html>

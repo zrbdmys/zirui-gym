@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:attr="data-theme=${user.theme}, data-accent=${isCustomAccent ? 'custom' : user.accent}">
+<head th:replace="~{fragments :: head('训练计划编排')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar('/routines')}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments :: toast}"></div>
+
+    <!-- 新建训练计划卡片 -->
+    <div class="card">
+        <div class="card-title">
+            <span>➕ 新建训练分化计划</span>
+            <a th:href="@{/ai-plan}" class="btn btn-primary btn-sm">✨ AI 5 步向导生成计划</a>
+        </div>
+        <form th:action="@{/routines/create}" method="post"
+              style="display:grid;grid-template-columns:2fr 1.2fr 1.5fr auto;gap:10px;align-items:end;">
+            <div>
+                <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">计划名称</label>
+                <input type="text" name="name" class="input" style="width:100%;" placeholder="例如：肩臂雕刻专场" required>
+            </div>
+            <div>
+                <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">排期日标签</label>
+                <input type="text" name="dayLabel" class="input" style="width:100%;" placeholder="例如：周日 / 循环日" required>
+            </div>
+            <div>
+                <label style="font-size:12px;color:var(--label-2);display:block;margin-bottom:4px;white-space:nowrap;">进阶递增方式</label>
+                <select name="progressionPolicy" class="select" style="width:100%;">
+                    <option value="DOUBLE">双因素递增 · 先涨次数再加重量</option>
+                    <option value="LINEAR">线性递增 · 每次达标直接加重量</option>
+                    <option value="GREYSKULL">末组冲刺递增 · 最后一组超额翻倍加重</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary">+ 创建计划</button>
+        </form>
+    </div>
+
+    <!-- 现有训练计划列表 -->
+    <div th:each="r : ${routines}" class="card">
+        <div class="card-title" style="border-bottom:1px solid var(--sep);padding-bottom:12px;margin-bottom:14px;">
+            <div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <span style="font-size:19px;font-weight:700;" th:text="${r.name}">推类日 · 胸肩三头强化</span>
+                    <span class="badge badge-hold" th:text="${r.dayLabel}">周一 / 周四</span>
+                    <span class="badge badge-up" th:text="'进阶：' + ${r.progressionPolicyZh}">进阶：双因素递增</span>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-soft btn-sm"
+                        th:onclick="'toggleEditRoutine(' + ${r.id} + ')'">✏️ 改名与设置</button>
+                <a th:href="@{/workout(routineId=${r.id})}" class="btn btn-primary btn-sm">🏋️ 执行此计划</a>
+                <form th:action="@{/routines/{id}/delete(id=${r.id})}" method="post" style="display:inline;"
+                      onsubmit="return confirm('确定删除该训练计划吗？');">
+                    <button type="submit" class="btn btn-danger btn-sm">删除计划</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 折叠式计划改名与排期修改栏 -->
+        <form th:id="'edit-routine-box-' + ${r.id}"
+              th:action="@{/routines/{id}/update(id=${r.id})}" method="post"
+              style="display:none;background:var(--surface-2);padding:12px;border-radius:var(--r);margin-bottom:14px;grid-template-columns:2fr 1.2fr 1.5fr auto;gap:10px;align-items:end;">
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">修改计划名称</label>
+                <input type="text" name="name" class="input" style="width:100%;background:var(--surface);font-weight:600;" th:value="${r.name}" required>
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">修改排期日</label>
+                <input type="text" name="dayLabel" class="input" style="width:100%;background:var(--surface);" th:value="${r.dayLabel}" required>
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">修改递增方式</label>
+                <select name="progressionPolicy" class="select" style="width:100%;background:var(--surface);">
+                    <option value="DOUBLE" th:selected="${r.progressionPolicy == 'DOUBLE'}">双因素递增 · 先涨次数再加重量</option>
+                    <option value="LINEAR" th:selected="${r.progressionPolicy == 'LINEAR'}">线性递增 · 每次达标直接加重量</option>
+                    <option value="GREYSKULL" th:selected="${r.progressionPolicy == 'GREYSKULL'}">末组冲刺递增 · 最后一组超额翻倍加重</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" style="height:37px;">保存修改</button>
+        </form>
+
+        <!-- AI 智能计划生成的私教建议条 -->
+        <div th:if="${r.coachNote != null and !#strings.isEmpty(r.coachNote)}"
+             style="background:var(--acc-soft);border:1px solid var(--acc-line);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;font-weight:600;color:var(--label);">
+            <span th:text="${r.coachNote}">AI 私教建议</span>
+        </div>
+
+        <!-- 计划内动作列表 -->
+        <table class="table-clean" style="margin-bottom:14px;">
+            <thead>
+            <tr>
+                <th>顺序</th>
+                <th>动作名称</th>
+                <th>主肌群 / 器械</th>
+                <th>目标组数 × 次数区间</th>
+                <th>达标递增步长</th>
+                <th>组间休息</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="it, st : ${r.items}">
+                <td style="font-weight:700;color:var(--label-2);" th:text="${st.index + 1}">1</td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <img th:src="${it.exercise.stillUrl(user.bodyFigure)}"
+                             style="width:42px;height:42px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--sep);padding:2px;">
+                        <strong th:text="${it.exercise.nameZh}">杠铃卧推</strong>
+                        <span th:if="${it.warmupItem}" class="badge badge-hold">🔥 热身激活</span>
+                    </div>
+                </td>
+                <td>
+                    <span class="badge badge-hold" th:text="${it.exercise.primaryMuscleZh}">胸部</span>
+                    <span class="badge badge-new" th:text="${it.exercise.equipmentZh}">杠铃</span>
+                </td>
+                <td style="font-weight:600;" th:text="${it.targetSets + ' 组 × ' + it.repMin + '~' + it.repMax + ' 次'}">3 组 × 8~10 次</td>
+                <td style="color:var(--acc);font-weight:600;" th:text="'+' + ${it.incrementKg} + ' kg'">+2.5 kg</td>
+                <td th:text="${it.restSeconds + ' 秒'}">120 秒</td>
+                <td>
+                    <form th:action="@{/routines/{rid}/remove-item/{iid}(rid=${r.id}, iid=${it.id})}" method="post" style="display:inline;">
+                        <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--red);">移除</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+
+        <!-- 往该计划追加新动作表单 -->
+        <form th:action="@{/routines/{id}/add-item(id=${r.id})}" method="post"
+              style="background:var(--surface-2);padding:12px;border-radius:var(--r);display:flex;flex-wrap:wrap;gap:10px;align-items:end;">
+            <div style="flex:2;min-width:200px;">
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">向本计划添加动作</label>
+                <select name="exerciseId" class="select" style="width:100%;background:var(--surface);">
+                    <option th:each="ex : ${allExercises}" th:value="${ex.id}"
+                            th:text="${'【' + ex.primaryMuscleZh + '】 ' + ex.nameZh + ' · ' + ex.equipmentZh}">
+                        【胸部】 杠铃卧推
+                    </option>
+                </select>
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">目标组数</label>
+                <input type="number" name="targetSets" class="input" style="width:72px;background:var(--surface);" value="3" min="1" max="10">
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">最低次数</label>
+                <input type="number" name="repMin" class="input" style="width:72px;background:var(--surface);" value="8" min="1" max="50">
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">最高次数</label>
+                <input type="number" name="repMax" class="input" style="width:72px;background:var(--surface);" value="12" min="1" max="50">
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">每次递增</label>
+                <input type="number" step="0.5" name="incrementKg" class="input" style="width:78px;background:var(--surface);" value="2.5">
+            </div>
+            <div>
+                <label style="font-size:11px;color:var(--label-2);display:block;margin-bottom:3px;white-space:nowrap;">组间休息</label>
+                <input type="number" step="15" name="restSeconds" class="input" style="width:78px;background:var(--surface);" value="90">
+            </div>
+            <button type="submit" class="btn btn-soft btn-sm" style="height:36px;">+ 添加动作</button>
+        </form>
+    </div>
+</main>
+
+<nav th:replace="~{fragments :: tabbar}"></nav>
+<script>
+    function toggleEditRoutine(id) {
+        const el = document.getElementById('edit-routine-box-' + id);
+        if (!el) return;
+        el.style.display = (el.style.display === 'none' || !el.style.display) ? 'grid' : 'none';
+    }
+</script>
+</body>
+</html>

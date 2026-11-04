@@ -1,0 +1,13 @@
+target/
+data/
+*.db
+*.mv.db
+*.trace.db
+*.lock.db
+.env
+.env.*
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
