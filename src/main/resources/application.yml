@@ -34,3 +34,16 @@ spring:
   web:
     resources:
       static-locations: file:src/main/resources/static/,classpath:/static/
+
+# 《Java语言及网络编程》课程设计专属指派 IP 网段与多子网节点规划配置（学号：08241129 姓名：王子瑞）
+opengym:
+  network:
+    student-id: "08241129"
+    student-name: "王子瑞"
+    class-name: "计算机科学与技术2024-01班"
+    assigned-range: "172.18.33~172.18.52"
+    subnet-mask: "255.255.255.0"
+    web-server-ip: "172.18.33.10"
+    db-server-ip: "172.18.34.10"
+    ai-gateway-ip: "172.18.35.10"
+    client-subnet-range: "172.18.36.0/24 ~ 172.18.52.0/24"

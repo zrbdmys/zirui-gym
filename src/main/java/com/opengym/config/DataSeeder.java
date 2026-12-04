@@ -65,9 +65,8 @@ public class DataSeeder implements ApplicationRunner {
     public void run(ApplicationArguments args) throws Exception {
         seedExercisesIfNeeded();
         User defaultUser = seedLocalProfileIfNeeded();
-        List<Routine> existingRoutines = routineRepo.findByUserIdOrderBySortOrderAscIdAsc(defaultUser.getId());
-        if (existingRoutines.isEmpty()) {
-            seedStarterRoutines(defaultUser);
+        for (User u : userRepo.findAll()) {
+            ensureDefaultPplRoutinesForUser(u);
         }
         log.info("========================================================================");
         log.info("  《子瑞GYM》纯 Java 全栈版已就绪！请访问: http://localhost:8088/home");
@@ -145,7 +144,28 @@ public class DataSeeder implements ApplicationRunner {
         return exerciseRepo.findAll().get(0);
     }
 
-    private void seedStarterRoutines(User user) {
+    @Transactional
+    public void ensureDefaultPplRoutinesForUser(User user) {
+        List<Routine> existing = routineRepo.findByUserIdOrderBySortOrderAscIdAsc(user.getId());
+        // 清理没有添加任何动作的空白测试计划（例如只有名字没有动作的空壳计划）以及旧版未升级命名的默认计划
+        List<Routine> toRemove = existing.stream()
+                .filter(r -> r.getItems() == null || r.getItems().isEmpty()
+                        || "推类日 · 胸肩三头强化".equals(r.getName())
+                        || "拉类日 · 背阔厚度与二头".equals(r.getName())
+                        || "下肢日 · 臀腿力量轰炸".equals(r.getName()))
+                .toList();
+        if (!toRemove.isEmpty()) {
+            routineRepo.deleteAll(toRemove);
+            existing = routineRepo.findByUserIdOrderBySortOrderAscIdAsc(user.getId());
+        }
+
+        boolean hasPush = existing.stream().anyMatch(r -> r.getName() != null && r.getName().startsWith("推 ·"));
+        boolean hasPull = existing.stream().anyMatch(r -> r.getName() != null && r.getName().startsWith("拉 ·"));
+        boolean hasLegs = existing.stream().anyMatch(r -> r.getName() != null && r.getName().startsWith("蹲 ·"));
+        if (hasPush && hasPull && hasLegs) {
+            return;
+        }
+
         Exercise bench = findExOrFirst("0025", "chest");
         Exercise inclineDb = findExOrFirst("0314", "chest");
         Exercise ohp = findExOrFirst("0091", "deltoids");
@@ -164,31 +184,37 @@ public class DataSeeder implements ApplicationRunner {
         Exercise hipThrust = findExOrFirst("0046", "gluteal");
         Exercise calfRaise = findExOrFirst("0413", "calves");
 
-        // 1. 推类日
-        Routine push = new Routine(user.getId(), "推类日 · 胸肩三头强化", "周一 / 周四", "DOUBLE", 1);
-        push.addItem(new RoutineItem(bench, 3, 8, 10, 2.5, 120, 1));
-        push.addItem(new RoutineItem(inclineDb, 3, 8, 12, 2.0, 90, 2));
-        push.addItem(new RoutineItem(ohp, 3, 6, 10, 2.5, 120, 3));
-        push.addItem(new RoutineItem(latRaise, 3, 12, 15, 1.0, 60, 4));
-        push.addItem(new RoutineItem(pushdown, 3, 10, 12, 2.5, 60, 5));
-        routineRepo.save(push);
+        // 1. 推（胸 · 肩 · 三头）
+        if (!hasPush) {
+            Routine push = new Routine(user.getId(), "推 · 胸部与肩三头训练", "推日 · 胸主项", "DOUBLE", 1);
+            push.addItem(new RoutineItem(bench, 60.0, 4, 10, 10, 2.5, 120, 1, "MAIN"));
+            push.addItem(new RoutineItem(inclineDb, 20.0, 4, 10, 10, 2.0, 90, 2, "MAIN"));
+            push.addItem(new RoutineItem(ohp, 35.0, 3, 10, 10, 2.5, 120, 3, "MAIN"));
+            push.addItem(new RoutineItem(latRaise, 8.0, 4, 12, 12, 1.0, 60, 4, "MAIN"));
+            push.addItem(new RoutineItem(pushdown, 25.0, 3, 12, 12, 2.5, 60, 5, "MAIN"));
+            routineRepo.save(push);
+        }
 
-        // 2. 拉类日
-        Routine pull = new Routine(user.getId(), "拉类日 · 背阔厚度与二头", "周二 / 周五", "DOUBLE", 2);
-        pull.addItem(new RoutineItem(pulldown, 3, 8, 12, 2.5, 90, 1));
-        pull.addItem(new RoutineItem(bbRow, 3, 8, 10, 2.5, 120, 2));
-        pull.addItem(new RoutineItem(cableRow, 3, 10, 12, 2.5, 90, 3));
-        pull.addItem(new RoutineItem(bbCurl, 3, 8, 12, 2.5, 60, 4));
-        pull.addItem(new RoutineItem(hammerCurl, 3, 10, 12, 2.0, 60, 5));
-        routineRepo.save(pull);
+        // 2. 拉（背 · 后束 · 二头）
+        if (!hasPull) {
+            Routine pull = new Routine(user.getId(), "拉 · 背部与二头肌训练", "拉日 · 背主项", "DOUBLE", 2);
+            pull.addItem(new RoutineItem(pulldown, 50.0, 4, 10, 10, 2.5, 90, 1, "MAIN"));
+            pull.addItem(new RoutineItem(bbRow, 55.0, 4, 10, 10, 2.5, 120, 2, "MAIN"));
+            pull.addItem(new RoutineItem(cableRow, 45.0, 3, 12, 12, 2.5, 90, 3, "MAIN"));
+            pull.addItem(new RoutineItem(bbCurl, 25.0, 3, 10, 10, 2.0, 60, 4, "MAIN"));
+            pull.addItem(new RoutineItem(hammerCurl, 12.0, 3, 12, 12, 2.0, 60, 5, "MAIN"));
+            routineRepo.save(pull);
+        }
 
-        // 3. 下肢日
-        Routine legs = new Routine(user.getId(), "下肢日 · 臀腿力量轰炸", "周三 / 周六", "LINEAR", 3);
-        legs.addItem(new RoutineItem(squat, 3, 5, 8, 2.5, 150, 1));
-        legs.addItem(new RoutineItem(rdl, 3, 8, 10, 2.5, 120, 2));
-        legs.addItem(new RoutineItem(legPress, 3, 10, 12, 5.0, 120, 3));
-        legs.addItem(new RoutineItem(hipThrust, 3, 8, 12, 5.0, 90, 4));
-        legs.addItem(new RoutineItem(calfRaise, 3, 12, 15, 2.5, 60, 5));
-        routineRepo.save(legs);
+        // 3. 蹲（腿 · 臀 · 下肢）
+        if (!hasLegs) {
+            Routine legs = new Routine(user.getId(), "蹲 · 腿部与臀部下肢训练", "蹲日 · 腿主项", "LINEAR", 3);
+            legs.addItem(new RoutineItem(squat, 70.0, 4, 8, 8, 2.5, 150, 1, "MAIN"));
+            legs.addItem(new RoutineItem(rdl, 65.0, 4, 10, 10, 2.5, 120, 2, "MAIN"));
+            legs.addItem(new RoutineItem(legPress, 100.0, 4, 12, 12, 5.0, 120, 3, "MAIN"));
+            legs.addItem(new RoutineItem(hipThrust, 60.0, 3, 10, 10, 5.0, 90, 4, "MAIN"));
+            legs.addItem(new RoutineItem(calfRaise, 40.0, 4, 15, 15, 2.5, 60, 5, "MAIN"));
+            routineRepo.save(legs);
+        }
     }
 }

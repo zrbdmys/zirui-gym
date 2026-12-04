@@ -24,11 +24,14 @@ public class RoutineItem {
     @Column(nullable = false)
     private int targetSets = 3;
 
-    @Column(nullable = false)
-    private int repMin = 8;
+    @Column
+    private Double targetWeightKg = 20.0;
 
     @Column(nullable = false)
-    private int repMax = 12;
+    private int repMin = 10;
+
+    @Column(nullable = false)
+    private int repMax = 10;
 
     @Column(nullable = false)
     private double incrementKg = 2.5;
@@ -46,11 +49,16 @@ public class RoutineItem {
     public RoutineItem() {}
 
     public RoutineItem(Exercise exercise, int targetSets, int repMin, int repMax, double incrementKg, int restSeconds, int sortOrder) {
-        this(exercise, targetSets, repMin, repMax, incrementKg, restSeconds, sortOrder, "MAIN");
+        this(exercise, 20.0, targetSets, repMin, repMax, incrementKg, restSeconds, sortOrder, "MAIN");
     }
 
     public RoutineItem(Exercise exercise, int targetSets, int repMin, int repMax, double incrementKg, int restSeconds, int sortOrder, String itemRole) {
+        this(exercise, "WARMUP".equalsIgnoreCase(itemRole) ? 0.0 : 20.0, targetSets, repMin, repMax, incrementKg, restSeconds, sortOrder, itemRole);
+    }
+
+    public RoutineItem(Exercise exercise, double targetWeightKg, int targetSets, int repMin, int repMax, double incrementKg, int restSeconds, int sortOrder, String itemRole) {
         this.exercise = exercise;
+        this.targetWeightKg = targetWeightKg;
         this.targetSets = targetSets;
         this.repMin = repMin;
         this.repMax = repMax;
@@ -65,8 +73,11 @@ public class RoutineItem {
     public void setRoutine(Routine routine) { this.routine = routine; }
     public Exercise getExercise() { return exercise; }
     public void setExercise(Exercise exercise) { this.exercise = exercise; }
+    public double getTargetWeightKg() { return targetWeightKg != null ? targetWeightKg : 20.0; }
+    public void setTargetWeightKg(Double targetWeightKg) { this.targetWeightKg = targetWeightKg != null ? targetWeightKg : 20.0; }
     public int getTargetSets() { return targetSets; }
     public void setTargetSets(int targetSets) { this.targetSets = targetSets; }
+    public int getTargetReps() { return repMax > 0 ? repMax : repMin; }
     public int getRepMin() { return repMin; }
     public void setRepMin(int repMin) { this.repMin = repMin; }
     public int getRepMax() { return repMax; }

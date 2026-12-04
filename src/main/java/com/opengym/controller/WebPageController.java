@@ -343,18 +343,18 @@ public class WebPageController {
     public String addRoutineItem(
             @PathVariable Long id,
             @RequestParam String exerciseId,
+            @RequestParam(defaultValue = "20.0") double targetWeightKg,
             @RequestParam(defaultValue = "3") int targetSets,
-            @RequestParam(defaultValue = "8") int repMin,
-            @RequestParam(defaultValue = "12") int repMax,
+            @RequestParam(defaultValue = "10") int targetReps,
             @RequestParam(defaultValue = "2.5") double incrementKg,
             @RequestParam(defaultValue = "90") int restSeconds,
             RedirectAttributes ra) {
         Routine r = routineRepo.findById(id).orElseThrow();
         Exercise ex = exerciseRepo.findById(exerciseId).orElseThrow();
         int order = r.getItems().size() + 1;
-        r.addItem(new RoutineItem(ex, targetSets, repMin, repMax, incrementKg, restSeconds, order));
+        r.addItem(new RoutineItem(ex, targetWeightKg, targetSets, targetReps, targetReps, incrementKg, restSeconds, order, "MAIN"));
         routineRepo.save(r);
-        ra.addFlashAttribute("toastMsg", "已向计划中添加动作：" + ex.getNameZh());
+        ra.addFlashAttribute("toastMsg", String.format("已向计划中添加动作：%s（%.1f kg · %d 组 × %d 次）", ex.getNameZh(), targetWeightKg, targetSets, targetReps));
         return "redirect:/routines";
     }
 
@@ -609,7 +609,7 @@ public class WebPageController {
                 .toList();
         List<String> mainNames = created.getItems().stream()
                 .filter(i -> !i.isWarmupItem())
-                .map(i -> i.getExercise().getNameZh() + "（" + i.getTargetSets() + "组×" + i.getRepMin() + "~" + i.getRepMax() + "次）")
+                .map(i -> i.getExercise().getNameZh() + "（" + i.getTargetSets() + "组×" + i.getTargetReps() + "次）")
                 .toList();
 
         String planContext = String.format(
@@ -684,5 +684,34 @@ public class WebPageController {
             ra.addFlashAttribute("errorMsg", ex.getMessage());
             return "redirect:/login";
         }
+    }
+
+    /**
+     * 9. 课程设计专属 IP 网段（172.18.33~172.18.52）规划与网络状态诊断 JSON 接口
+     */
+    @GetMapping("/api/network-info")
+    @ResponseBody
+    public Map<String, Object> networkInfo() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("studentId", "08241129");
+        info.put("studentName", "王子瑞");
+        info.put("className", "计算机科学与技术2024-01班");
+        info.put("assignedIpRange", "172.18.33~172.18.52");
+        info.put("subnetMask", "255.255.255.0");
+        info.put("totalSubnets", 20);
+        info.put("nodes", List.of(
+                Map.of("subnet", "172.18.33.0/24", "ip", "172.18.33.10", "port", 8088, "role", "Spring Boot Web 核心应用服务器"),
+                Map.of("subnet", "172.18.34.0/24", "ip", "172.18.34.10", "port", 9092, "role", "H2 / MySQL 关系型数据库服务节点"),
+                Map.of("subnet", "172.18.35.0/24", "ip", "172.18.35.10", "port", 65532, "role", "AI 大模型 HTTP/TLS 代理通信网关"),
+                Map.of("subnet", "172.18.36.0/24~172.18.52.0/24", "ip", "172.18.36.1~172.18.52.254", "port", 0, "role", "多终端训练打卡与移动访问子网集群")
+        ));
+        try {
+            java.net.InetAddress localHost = java.net.InetAddress.getLocalHost();
+            info.put("localHostName", localHost.getHostName());
+            info.put("localHostAddress", localHost.getHostAddress());
+        } catch (Exception e) {
+            info.put("localHostAddress", "127.0.0.1");
+        }
+        return info;
     }
 }

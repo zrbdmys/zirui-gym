@@ -65,7 +65,7 @@ public class GymService {
     }
 
     /**
-     * 获取当前登录用户；若未登录则默认使用免登录本地档案（支持新用户免注册直接使用）
+     * 获取当前登录用户；若服务重启导致 Session 重置，优先自动恢复用户自己创建的账号（如“子瑞”），其次使用 local 默认档案
      */
     @Transactional(readOnly = true)
     public User getCurrentOrDefaultUser(Long sessionUserId) {
@@ -73,9 +73,16 @@ public class GymService {
             Optional<User> found = userRepo.findById(sessionUserId);
             if (found.isPresent()) return found.get();
         }
+        List<User> allUsers = userRepo.findAll();
+        Optional<User> customUser = allUsers.stream()
+                .filter(u -> !"local".equalsIgnoreCase(u.getUsername()) && !"demo".equalsIgnoreCase(u.getUsername()))
+                .reduce((first, second) -> second);
+        if (customUser.isPresent()) {
+            return customUser.get();
+        }
         return userRepo.findByUsername("local")
                 .or(() -> userRepo.findByUsername("demo"))
-                .orElseGet(() -> userRepo.findAll().stream().findFirst().orElseThrow());
+                .orElseGet(() -> allUsers.stream().findFirst().orElseThrow());
     }
 
     @Transactional
@@ -132,6 +139,7 @@ public class GymService {
      */
     public record WorkoutExerciseCard(
             Exercise exercise,
+            double targetWeightKg,
             int targetSets,
             int repMin,
             int repMax,
@@ -167,6 +175,9 @@ public class GymService {
             }
 
             boolean isWarmup = item.isWarmupItem() || "warmup".equalsIgnoreCase(ex.getCategory());
+            double configuredWeight = item.getTargetWeightKg();
+            int configuredReps = item.getTargetReps();
+
             ProgressionEngine.Prescription pres = progressionEngine.prescribeNext(
                     routine.getProgressionPolicy(),
                     item.getTargetSets(),
@@ -176,7 +187,23 @@ public class GymService {
                     recentSessions
             );
             if (isWarmup && recentSessions.isEmpty()) {
-                pres = new ProgressionEngine.Prescription(0.0, item.getRepMax(), "关节激活", "🔥 热身激活组", "hold");
+                pres = new ProgressionEngine.Prescription(0.0, configuredReps, "关节激活", "🔥 热身激活组", "hold");
+            } else if (recentSessions.isEmpty()) {
+                pres = new ProgressionEngine.Prescription(
+                        configuredWeight,
+                        configuredReps,
+                        pres.policyNameZh(),
+                        String.format("按计划配重 · %.1f kg × %d 次", configuredWeight, configuredReps),
+                        "new"
+                );
+            } else if (!"deload".equals(pres.badgeStyle()) && configuredWeight > pres.recommendedWeightKg()) {
+                pres = new ProgressionEngine.Prescription(
+                        configuredWeight,
+                        configuredReps,
+                        pres.policyNameZh(),
+                        String.format("按计划目标配重 · %.1f kg × %d 次", configuredWeight, configuredReps),
+                        "hold"
+                );
             }
 
             PlateCalculator.PlatePlan plates = plateCalculator.calculate(pres.recommendedWeightKg(), user.getBarWeightKg());
@@ -184,9 +211,10 @@ public class GymService {
 
             cards.add(new WorkoutExerciseCard(
                     ex,
+                    configuredWeight,
                     item.getTargetSets(),
                     item.getRepMin(),
-                    item.getRepMax(),
+                    configuredReps,
                     item.getIncrementKg(),
                     item.getRestSeconds(),
                     pres,
@@ -219,7 +247,7 @@ public class GymService {
 
         boolean isWarmup = "warmup".equalsIgnoreCase(ex.getCategory());
         ProgressionEngine.Prescription pres = progressionEngine.prescribeNext(
-                "DOUBLE", isWarmup ? 2 : 3, isWarmup ? 12 : 8, isWarmup ? 15 : 12, 2.5, recentSessions
+                "DOUBLE", isWarmup ? 2 : 3, isWarmup ? 15 : 10, isWarmup ? 15 : 10, 2.5, recentSessions
         );
         if (isWarmup && recentSessions.isEmpty()) {
             pres = new ProgressionEngine.Prescription(0.0, 15, "关节激活", "🔥 热身激活组", "hold");
@@ -227,7 +255,7 @@ public class GymService {
         PlateCalculator.PlatePlan plates = plateCalculator.calculate(pres.recommendedWeightKg(), user.getBarWeightKg());
         double best1Rm = best1RmMap.getOrDefault(ex.getId(), 0.0);
 
-        return new WorkoutExerciseCard(ex, isWarmup ? 2 : 3, isWarmup ? 12 : 8, isWarmup ? 15 : 12, 2.5, isWarmup ? 45 : 90, pres, plates, best1Rm, isWarmup);
+        return new WorkoutExerciseCard(ex, pres.recommendedWeightKg(), isWarmup ? 2 : 3, isWarmup ? 15 : 10, isWarmup ? 15 : 10, 2.5, isWarmup ? 45 : 90, pres, plates, best1Rm, isWarmup);
     }
 
     /**

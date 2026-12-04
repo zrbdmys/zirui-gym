@@ -49,11 +49,15 @@
                     <option th:each="mf : ${muscleFilters}" th:value="${mf.key}" th:text="${mf.value}">胸大肌</option>
                 </select>
             </div>
-            <div>
-                <select id="picker-exercise-select" class="select" style="width:100%;font-weight:600;">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <img id="workout-picker-preview"
+                     th:src="${!allExercises.isEmpty() ? allExercises[0].stillUrl(user.bodyFigure) : '/exercise-media/still/0025.webp'}"
+                     alt="动作预览"
+                     style="width:42px;height:42px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--sep);padding:2px;flex-shrink:0;">
+                <select id="picker-exercise-select" class="select" style="width:100%;font-weight:600;" onchange="syncWorkoutPickerPreview()">
                     <option th:each="ex : ${allExercises}"
                             th:value="${ex.id}"
-                            th:attr="data-muscle=${ex.primaryMuscle}"
+                            th:attr="data-muscle=${ex.primaryMuscle}, data-img=${ex.stillUrl(user.bodyFigure)}"
                             th:text="${ex.nameZh + ' 【' + ex.primaryMuscleZh + ' · ' + ex.equipmentZh + '】'}">
                         杠铃卧推 【胸部 · 杠铃】
                     </option>
@@ -113,7 +117,7 @@
                                 <span class="badge badge-new" th:text="${card.exercise.equipmentZh}">杠铃</span>
                             </div>
                             <div style="font-size:12px;color:var(--label-2);margin-top:4px;">
-                                参考目标：<b th:text="${card.targetSets + ' 组 × ' + card.repMin + '~' + card.repMax + ' 次'}">3 组 × 8~10 次</b>
+                                参考目标：<b th:text="${card.targetWeightKg + ' kg · ' + card.targetSets + ' 组 × ' + card.repMax + ' 次'}">20.0 kg · 3 组 × 10 次</b>
                                 · 历史最高极限：<b style="color:var(--acc);" th:text="${card.historicalBest1Rm > 0 ? card.historicalBest1Rm + ' kg' : '暂无记录'}">暂无记录</b>
                             </div>
                         </div>
@@ -283,6 +287,17 @@
             if (show && !firstVisible) firstVisible = opt;
         }
         if (firstVisible) select.value = firstVisible.value;
+        syncWorkoutPickerPreview();
+    }
+
+    function syncWorkoutPickerPreview() {
+        const select = document.getElementById('picker-exercise-select');
+        const img = document.getElementById('workout-picker-preview');
+        if (!select || !img) return;
+        const opt = select.options[select.selectedIndex];
+        if (opt && opt.getAttribute('data-img')) {
+            img.src = opt.getAttribute('data-img');
+        }
     }
 
     function updateEmptyHint() {
@@ -440,7 +455,7 @@
                             <span class="badge badge-new">${c.equipmentZh}</span>
                         </div>
                         <div style="font-size:12px;color:var(--label-2);margin-top:4px;">
-                            参考目标：<b>${c.targetSets} 组 × ${c.repMin}~${c.repMax} 次</b>
+                            参考目标：<b>${c.recommendedWeightKg} kg · ${c.targetSets} 组 × ${c.repMax} 次</b>
                             · 历史最高极限：<b style="color:var(--acc);">${bestText}</b>
                         </div>
                     </div>

@@ -123,28 +123,33 @@
     color: var(--acc);
     background: var(--acc-soft);
   }
-  /* 第 4 步：动作选择网格 */
+  /* 第 4 步：动作选择网格（严格约束列宽防止长标题撑破右侧卡片背景） */
   .ai-ex-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+    width: 100%;
   }
   @media (max-width: 600px) {
     .ai-ex-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   .ai-ex-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     padding: 12px 14px;
     background: var(--surface);
     border: 2px solid var(--sep);
     border-radius: 14px;
     cursor: pointer;
     transition: all 0.15s ease;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
   }
   .ai-ex-item:hover {
     border-color: var(--acc);
@@ -548,7 +553,7 @@
       </div>
 
       <!-- 1. 热身与关节激活动作区块 -->
-      <div class="card" style="margin-bottom:16px;">
+      <div class="card" style="margin-bottom:16px;overflow:hidden;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <span style="font-size:17px;font-weight:800;">🔥 热身与激活动作</span>
@@ -560,7 +565,7 @@
       </div>
 
       <!-- 2. 正式训练动作区块 -->
-      <div class="card">
+      <div class="card" style="overflow:hidden;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <span style="font-size:17px;font-weight:800;">🏋️ 正式训练动作</span>
@@ -568,6 +573,7 @@
           </div>
           <div class="chip-row" id="step4MuscleChips" style="margin-bottom:0;">
             <button type="button" class="chip active" onclick="filterStep4Main('all', this)">全部</button>
+            <button type="button" class="chip" onclick="filterStep4Main('selected', this)">已选</button>
             <button type="button" class="chip" onclick="filterStep4Main('chest', this)">胸部</button>
             <button type="button" class="chip" onclick="filterStep4Main('back', this)">背部</button>
             <button type="button" class="chip" onclick="filterStep4Main('shoulders', this)">肩部</button>
@@ -577,6 +583,13 @@
           </div>
         </div>
         <div id="mainListGrid" class="ai-ex-grid"></div>
+
+        <!-- 正式训练动作分页控制栏（每页 8 个动作 = 4 行 × 2 列） -->
+        <div id="mainPaginationBar" style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--sep);gap:10px;">
+          <button type="button" class="btn btn-soft btn-sm" id="btnMainPrevPage" onclick="changeMainPage(-1)">← 上一页</button>
+          <span id="mainPageInfoText" style="font-size:13px;font-weight:700;color:var(--label-2);">第 1 / 1 页</span>
+          <button type="button" class="btn btn-soft btn-sm" id="btnMainNextPage" onclick="changeMainPage(1)">下一页 →</button>
+        </div>
       </div>
     </section>
 
@@ -763,6 +776,8 @@
   let selectedWarmupIds = new Set();
   let selectedMainIds = new Set();
   let currentMainFilter = 'all';
+  let currentMainPage = 1;
+  const MAIN_PAGE_SIZE = 8; // 每页展示 8 个正式训练动作（4 行 × 2 列）
 
   const PRESET_LABELS = {
     recovery: '智能恢复推荐',
@@ -929,6 +944,7 @@
         document.getElementById('safetyBannerText').textContent = '🛡️ ' + data.safetyTips[0];
       }
 
+      currentMainPage = 1;
       renderWarmupGrid();
       renderMainGrid();
       updateStep4Badges();
@@ -943,10 +959,10 @@
       const checked = selectedWarmupIds.has(w.id);
       return `
         <div class="ai-ex-item ${checked ? 'selected' : ''}" onclick="toggleWarmupItem('${w.id}')">
-          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+          <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow:hidden;">
             <img src="${w.stillUrl}" class="ai-ex-thumb" alt="${w.nameZh}"
                  onclick="event.stopPropagation(); previewAiVideo('${w.nameZh}', '${w.clipUrl}')" title="点击预览动图"/>
-            <div style="min-width:0;">
+            <div style="flex:1;min-width:0;overflow:hidden;">
               <div style="font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${w.nameZh}</div>
               <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
                 <span class="badge badge-orange">${w.recommendTag}</span>
@@ -954,14 +970,15 @@
               </div>
             </div>
           </div>
-          <div class="ai-big-check" style="width:24px;height:24px;font-size:13px;">✓</div>
+          <div class="ai-big-check" style="width:24px;height:24px;font-size:13px;flex-shrink:0;">✓</div>
         </div>
       `;
     }).join('');
   }
 
-  function matchesMainFilter(primaryMuscle, filter) {
+  function matchesMainFilter(item, filter) {
     if (filter === 'all') return true;
+    if (filter === 'selected') return selectedMainIds.has(item.id);
     const map = {
       chest: ['chest'],
       back: ['upper-back', 'lats', 'trapezius', 'lower-back'],
@@ -970,27 +987,44 @@
       legs: ['quadriceps', 'hamstring', 'gluteal', 'calves', 'adductors'],
       core: ['abs', 'obliques', 'lower-back']
     };
-    return (map[filter] || []).includes(primaryMuscle);
+    return (map[filter] || []).includes(item.primaryMuscle);
   }
 
   function filterStep4Main(filter, btnEl) {
     currentMainFilter = filter;
+    currentMainPage = 1;
     document.querySelectorAll('#step4MuscleChips .chip').forEach(c => c.classList.remove('active'));
     btnEl.classList.add('active');
     renderMainGrid();
   }
 
+  function changeMainPage(delta) {
+    const filteredList = mainCandidates.filter(m => matchesMainFilter(m, currentMainFilter));
+    const totalPages = Math.max(1, Math.ceil(filteredList.length / MAIN_PAGE_SIZE));
+    const next = currentMainPage + delta;
+    if (next >= 1 && next <= totalPages) {
+      currentMainPage = next;
+      renderMainGrid();
+    }
+  }
+
   function renderMainGrid() {
     const grid = document.getElementById('mainListGrid');
-    const list = mainCandidates.filter(m => matchesMainFilter(m.primaryMuscle, currentMainFilter));
-    grid.innerHTML = list.map(m => {
+    const filteredList = mainCandidates.filter(m => matchesMainFilter(m, currentMainFilter));
+    const totalPages = Math.max(1, Math.ceil(filteredList.length / MAIN_PAGE_SIZE));
+    if (currentMainPage > totalPages) currentMainPage = totalPages;
+
+    const startIdx = (currentMainPage - 1) * MAIN_PAGE_SIZE;
+    const pageItems = filteredList.slice(startIdx, startIdx + MAIN_PAGE_SIZE);
+
+    grid.innerHTML = pageItems.map(m => {
       const checked = selectedMainIds.has(m.id);
       return `
         <div class="ai-ex-item ${checked ? 'selected' : ''}" onclick="toggleMainItem('${m.id}')">
-          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+          <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow:hidden;">
             <img src="${m.stillUrl}" class="ai-ex-thumb" alt="${m.nameZh}"
                  onclick="event.stopPropagation(); previewAiVideo('${m.nameZh}', '${m.clipUrl}')" title="点击预览动图"/>
-            <div style="min-width:0;">
+            <div style="flex:1;min-width:0;overflow:hidden;">
               <div style="font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.nameZh}</div>
               <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">
                 <span class="badge badge-acc">${m.primaryMuscleZh}</span>
@@ -998,10 +1032,19 @@
               </div>
             </div>
           </div>
-          <div class="ai-big-check" style="width:24px;height:24px;font-size:13px;">✓</div>
+          <div class="ai-big-check" style="width:24px;height:24px;font-size:13px;flex-shrink:0;">✓</div>
         </div>
       `;
     }).join('');
+
+    const pageInfoEl = document.getElementById('mainPageInfoText');
+    const prevBtn = document.getElementById('btnMainPrevPage');
+    const nextBtn = document.getElementById('btnMainNextPage');
+    if (pageInfoEl) {
+      pageInfoEl.textContent = `第 ${currentMainPage} / ${totalPages} 页（共 ${filteredList.length} 个动作，已选 ${selectedMainIds.size} 项）`;
+    }
+    if (prevBtn) prevBtn.disabled = (currentMainPage <= 1);
+    if (nextBtn) nextBtn.disabled = (currentMainPage >= totalPages);
   }
 
   function toggleWarmupItem(id) {
